@@ -1,1 +1,18 @@
-Require all denied
+Options -Indexes -MultiViews
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    RewriteRule ^(?:app|apps|bootstrap|config|database|resources|routes|storage|tests|vendor)(?:/|$) - [F,L,NC]
+    RewriteRule ^(?:artisan|composer\.(?:json|lock)|docker-compose\.yml|phpunit\.xml|README\.md)$ - [F,L,NC]
+    RewriteRule ^\.(?!well-known(?:/|$)) - [F,L,NC]
+
+    RewriteRule ^\.well-known(?:/|$) - [L]
+    RewriteRule ^public(?:/|$) - [L]
+    RewriteRule ^$ public/index.php [L]
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>
