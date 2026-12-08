@@ -1,0 +1,14 @@
+name: matrimony_mobile
+description: Mobile client for the Matrimony member platform.
+publish_to: 'none'
+version: 0.1.0+1
+environment:
+  sdk: ^3.10.8
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

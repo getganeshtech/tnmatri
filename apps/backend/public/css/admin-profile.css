@@ -1,0 +1,294 @@
+.profile-inspection > .fi-page-header-main-ctn {
+    gap: .85rem;
+    padding-block: 1rem 1.5rem;
+}
+
+.profile-inspection .fi-header {
+    gap: .5rem 1rem;
+    padding: .85rem 1rem;
+    border: 1px solid var(--gray-200);
+    border-inline-start: .23rem solid var(--primary-600);
+    border-radius: .65rem;
+    background: var(--color-white);
+}
+
+.dark .profile-inspection .fi-header {
+    border-color: var(--gray-700);
+    border-inline-start-color: var(--primary-400);
+    background: var(--gray-900);
+}
+
+.profile-inspection .fi-header .fi-breadcrumbs {
+    display: block;
+    margin-bottom: .25rem;
+}
+
+.profile-inspection .fi-header-heading {
+    font-size: 1.375rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.profile-inspection .fi-header-actions-ctn {
+    flex-shrink: 1;
+}
+
+.profile-inspection .fi-page-content .fi-sc,
+.profile-print-sheet .fi-sc {
+    gap: .65rem;
+}
+
+.profile-inspection .fi-section {
+    border-radius: .65rem;
+}
+
+.profile-inspection .fi-section > .fi-section-header {
+    padding: .5rem .75rem;
+    background: var(--gray-50);
+    border-radius: .65rem .65rem 0 0;
+}
+
+.dark .profile-inspection .fi-section > .fi-section-header {
+    background: var(--gray-900);
+}
+
+.profile-inspection .fi-section-header-heading {
+    font-size: .875rem;
+    line-height: 1.4;
+}
+
+.profile-inspection .fi-section > .fi-section-content-ctn > .fi-section-content {
+    padding: .6rem .75rem;
+}
+
+.profile-inspection .fi-in-entry {
+    gap: .12rem;
+    overflow-wrap: anywhere;
+}
+
+.profile-inspection .fi-in-entry-label {
+    color: var(--gray-600);
+    font-size: .75rem;
+    line-height: 1.3;
+}
+
+.dark .profile-inspection .fi-in-entry-label {
+    color: var(--gray-400);
+}
+
+.profile-inspection .fi-in-entry-content,
+.profile-inspection .fi-in-placeholder {
+    font-size: .8125rem;
+    line-height: 1.4;
+}
+
+.profile-print {
+    color-scheme: light;
+    max-width: 210mm;
+    margin-inline: auto;
+    padding: .75rem;
+}
+
+.profile-print-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    margin-bottom: .65rem;
+}
+
+.profile-print-toolbar > a {
+    font-size: .875rem;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+
+.profile-print-sheet {
+    --biodata-maroon: #842739;
+    position: relative;
+    isolation: isolate;
+    min-height: 273mm;
+    padding: 1rem clamp(1.5rem, 5vw, 17mm) 2rem;
+    border: 1px solid var(--gray-200);
+    background: white;
+    color: #282326;
+    print-color-adjust: exact;
+}
+
+.profile-print-corner {
+    position: absolute;
+    z-index: -1;
+    width: 27%;
+    color: var(--biodata-maroon);
+    pointer-events: none;
+}
+
+.profile-print-corner--top-left { top: 3mm; left: 3mm; }
+.profile-print-corner--top-right { top: 3mm; right: 3mm; transform: scaleX(-1); }
+.profile-print-corner--bottom-left { bottom: 3mm; left: 3mm; transform: scaleY(-1); }
+.profile-print-corner--bottom-right { bottom: 3mm; right: 3mm; transform: scale(-1); }
+
+.profile-print-emblem {
+    display: grid;
+    justify-items: center;
+    color: var(--biodata-maroon);
+    margin-bottom: 1.15rem;
+}
+
+.profile-print-emblem svg {
+    display: block;
+    width: 3.2rem;
+    height: 3.2rem;
+}
+
+.profile-biodata-section + .profile-biodata-section {
+    margin-top: 1.1rem;
+}
+
+.profile-biodata-section h2 {
+    display: inline-block;
+    margin-bottom: .45rem;
+    padding: .32rem .95rem;
+    border-radius: 99px;
+    background: var(--biodata-maroon);
+    color: white;
+    font-family: Georgia, serif;
+    font-size: 1.12rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.profile-biodata-personal {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(6rem, 32%);
+    align-items: start;
+    gap: 1rem;
+}
+
+.profile-biodata-fields {
+    min-width: 0;
+    margin: 0;
+    padding-inline: .65rem;
+    font-size: .875rem;
+    line-height: 1.35;
+}
+
+.profile-biodata-fields > div {
+    display: grid;
+    grid-template-columns: 9rem .4rem minmax(0, 1fr);
+    gap: .4rem;
+    margin-block: .3rem;
+    break-inside: avoid;
+}
+
+.profile-biodata-fields > div::before {
+    content: ':';
+    grid-column: 2;
+    grid-row: 1;
+    color: var(--biodata-maroon);
+}
+
+.profile-biodata-fields dt {
+    grid-column: 1;
+    grid-row: 1;
+    font-weight: 650;
+}
+
+.profile-biodata-fields dd {
+    grid-column: 3;
+    grid-row: 1;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.profile-print-portrait {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    border: 2px solid var(--biodata-maroon);
+    border-radius: .65rem;
+    background: #faf6f7;
+    color: #544c54;
+    text-align: center;
+    font-size: .75rem;
+}
+
+.profile-print-portrait img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.profile-biodata-empty {
+    padding-inline: .65rem;
+    font-size: .875rem;
+}
+
+.profile-print-brand {
+    margin-top: 2.1rem;
+    color: #67535a;
+    text-align: center;
+    font-size: .7rem;
+}
+
+@media screen and (max-width: 36rem) {
+    .profile-print-sheet { min-height: auto; }
+    .profile-biodata-personal { gap: .5rem; }
+    .profile-biodata-fields { padding-inline: 0; }
+    .profile-biodata-fields > div { grid-template-columns: minmax(4.2rem, 38%) .22rem minmax(0, 1fr); gap: .28rem; }
+}
+
+@media screen and (max-width: 27rem) {
+    .profile-biodata-personal { grid-template-columns: minmax(0, 1fr) 4.5rem; }
+    .profile-biodata-fields { font-size: .8rem; }
+    .profile-biodata-fields > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .profile-biodata-fields > div::before { content: none; }
+    .profile-biodata-fields dd { grid-column: 1; grid-row: 2; }
+}
+
+@page {
+    size: A4 portrait;
+    margin: 11mm;
+}
+
+@media print {
+    body:has(.profile-print) {
+        display: block;
+        min-height: 0;
+        background: white;
+    }
+
+    .profile-print {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .profile-print-sheet {
+        min-height: 273mm;
+        margin: 0;
+        padding: 6mm 11mm 13mm;
+        border: 0;
+    }
+
+    .profile-print-toolbar { display: none; }
+
+    .profile-print-emblem { margin-bottom: 5mm; }
+    .profile-print-emblem svg { width: 15mm; height: 15mm; }
+    .profile-biodata-section + .profile-biodata-section { margin-top: 5mm; }
+    .profile-biodata-section h2 { font-size: 13pt; }
+    .profile-biodata-personal { grid-template-columns: minmax(0, 1fr) 43mm; gap: 4mm; }
+    .profile-biodata-fields { font-size: 10pt; line-height: 1.3; }
+    .profile-biodata-fields > div { grid-template-columns: 34mm 2mm minmax(0, 1fr); margin-block: 1mm; }
+    .profile-print-brand { margin-top: 6mm; }
+
+    .profile-print-sheet--dense { padding-block: 5mm 10mm; }
+    .profile-print-sheet--dense .profile-print-emblem { margin-bottom: 3mm; }
+    .profile-print-sheet--dense .profile-print-emblem svg { width: 13mm; height: 13mm; }
+    .profile-print-sheet--dense .profile-biodata-section + .profile-biodata-section { margin-top: 3mm; }
+    .profile-print-sheet--dense .profile-biodata-section h2 { font-size: 12pt; margin-bottom: 1mm; }
+    .profile-print-sheet--dense .profile-biodata-fields { font-size: 8.5pt; line-height: 1.18; }
+    .profile-print-sheet--dense .profile-biodata-fields > div { grid-template-columns: 29mm 2mm minmax(0, 1fr); margin-block: .55mm; }
+    .profile-print-sheet--dense .profile-print-brand { margin-top: 3mm; }
+}

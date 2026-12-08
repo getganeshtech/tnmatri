@@ -1,0 +1,11 @@
+.env
+.env.local
+.cache/
+.backend-starter/
+node_modules/
+.next/
+*.tsbuildinfo
+*.sqlite
+*.sqlite-*
+/.claude/
+/output/
