@@ -11,12 +11,18 @@ class MailSettings
     public function current(Brand $brand): array
     {
         $saved = $brand->mail_settings ?? [];
+        $settings = array_merge($this->defaults($brand), $saved === [] ? [] : $saved);
+        $settings['password'] = '';
 
-        return array_merge($this->defaults($brand), $saved === [] ? [] : $saved);
+        return $settings;
     }
 
     public function save(Brand $brand, array $data): void
     {
+        if (! filled($data['password'] ?? null)) {
+            $data['password'] = ($brand->mail_settings ?? [])['password'] ?? '';
+        }
+
         $brand->forceFill(['mail_settings' => $this->clean($data)])->save();
         $this->apply($brand);
     }
@@ -54,15 +60,15 @@ class MailSettings
             Mail::raw(
                 "This is a live test of the {$brand->name} SMTP configuration.\n\n".
                 "Sent from: {$settings['from_address']} via {$settings['host']}:".($settings['port'] ?? 587)."\n\n".
-                "If you can read this, emails are being delivered over SMTP.",
+                'If you can read this, emails are being delivered over SMTP.',
                 fn ($message) => $message
                     ->to($to, $settings['from_name'])
                     ->from($settings['from_address'], $settings['from_name'])
-                    ->subject('SMTP test — '. $brand->name)
+                    ->subject('SMTP test — '.$brand->name)
             );
         } catch (Throwable $exception) {
             report($exception);
-            throw new \RuntimeException('The test email could not be sent: '. $exception->getMessage(), previous: $exception);
+            throw new \RuntimeException('The test email could not be sent: '.$exception->getMessage(), previous: $exception);
         }
 
         return $to;
@@ -86,6 +92,7 @@ class MailSettings
     private function clean(array $data): array
     {
         $scheme = $data['scheme'] ?? 'smtp';
+
         return [
             'enabled' => (bool) ($data['enabled'] ?? false),
             'transport' => 'smtp',

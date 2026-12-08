@@ -35,6 +35,8 @@ For a local moderator, use `php artisan matrimony:provision-moderator tamizhan` 
 
 Use `--role=finance`, `--role=support`, `--role=brand_admin`, or `--role=relationship_manager` to provision staff with specific duties. A finance reviewer can approve or reject offline references from the Offline Payments queue. Set the brand's transfer instructions in the Laravel environment to enable submission.
 
+Signed-in staff can use **Change password** in the admin sidebar; changing a password requires the current password and a new 14–72 character printable ASCII password. Brand admins can add, update, and disable staff under **Administration → Staff management**. Staff records are brand-scoped, brand-admin accounts cannot be edited there, and access is disabled rather than deleting staff history.
+
 Use `MATRIMONY_BRAND=indianmatrimony` in the Laravel environment for the second seeded brand. Each website deployment selects one brand.
 
 ### Biodata and Porutham

@@ -184,6 +184,43 @@ class MemberFoundationTest extends TestCase
         $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
     }
 
+    public function test_both_channel_uses_sms_only_when_production_email_mailer_only_logs(): void
+    {
+        $this->seed();
+        Brand::where('slug', 'tamizhan')->update(['otp_method' => 'both']);
+        $this->configureSmsGateway();
+        $this->app['env'] = 'production';
+        config(['mail.default' => 'log', 'matrimony.sms.route' => '2']);
+        Http::fake(['https://site.ping4sms.com/api/smsapi?*' => Http::response('32961147', 200, ['Content-Type' => 'text/html'])]);
+        Mail::fake();
+
+        $this->postJson('/api/v1/auth/register', [
+            'email' => 'both-channel@example.test', 'name' => 'Sample', 'mobile' => '9876543210',
+        ], $this->brand())->assertAccepted()->assertJsonPath('channel', 'sms')->assertJsonPath('sms_required', true);
+
+        Mail::assertNothingSent();
+        $this->assertDatabaseCount('otp_requests', 1);
+    }
+
+    public function test_both_channel_reports_failure_when_sms_fails_and_email_only_logs(): void
+    {
+        $this->seed();
+        Brand::where('slug', 'tamizhan')->update(['otp_method' => 'both']);
+        $this->configureSmsGateway();
+        $this->app['env'] = 'production';
+        config(['mail.default' => 'log', 'matrimony.sms.route' => '2']);
+        Http::fake(['https://site.ping4sms.com/api/smsapi?*' => Http::response('103', 200, ['Content-Type' => 'text/html'])]);
+        Mail::fake();
+
+        $this->postJson('/api/v1/auth/register', [
+            'email' => 'failed-both@example.test', 'name' => 'Sample', 'mobile' => '9876543210',
+        ], $this->brand())->assertServiceUnavailable()->assertJsonMissingPath('challenge_id');
+
+        Mail::assertNothingSent();
+        $this->assertDatabaseCount('otp_requests', 0);
+        $this->assertDatabaseCount('users', 0);
+    }
+
     private function configureSmsGateway(): void
     {
         Http::preventStrayRequests();

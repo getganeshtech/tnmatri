@@ -11,7 +11,7 @@ use SensitiveParameter;
 
 class StaffUser extends Authenticatable implements FilamentUser, HasAppAuthentication
 {
-    protected $fillable = ['brand_id', 'name', 'email', 'password', 'role'];
+    protected $fillable = ['brand_id', 'name', 'email', 'password', 'role', 'active'];
 
     protected $attributes = ['active' => true, 'role' => 'moderator'];
 

@@ -2,9 +2,10 @@
 
 namespace App\Filament;
 
+use App\Filament\Pages\EditStaffProfile;
 use App\Filament\Pages\MailSettingsPage;
-use App\Filament\Pages\OtpSettingsPage;
 use App\Filament\Pages\OperationsDashboard;
+use App\Filament\Pages\OtpSettingsPage;
 use App\Filament\Resources\EventBookingResource;
 use App\Filament\Resources\HeroBannerResource;
 use App\Filament\Resources\LeadResource;
@@ -18,6 +19,7 @@ use App\Filament\Resources\ProfileDirectoryResource\Pages\ViewProfile;
 use App\Filament\Resources\ProfileResource;
 use App\Filament\Resources\ReportResource;
 use App\Filament\Resources\StaffActivityResource;
+use App\Filament\Resources\StaffUserResource;
 use App\Filament\Resources\TicketResource;
 use App\Filament\Widgets\BrandOverview;
 use App\Filament\Widgets\EventActivityChart;
@@ -43,8 +45,8 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
-use Illuminate\Support\HtmlString;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\HtmlString;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -70,9 +72,12 @@ class AdminPanelProvider extends PanelProvider
                 NavigationItem::make('Visit site')->group('Website')->icon('heroicon-o-arrow-top-right-on-square')
                     ->sort(100)->url(fn () => $this->frontendUrl(), shouldOpenInNewTab: true)
                     ->visible(fn () => $this->frontendUrl() !== null),
+                NavigationItem::make('Change password')->group('Administration')->icon('heroicon-o-key')
+                    ->sort(1)->url(fn () => Filament::getProfileUrl())
+                    ->visible(fn () => Filament::auth()->check() && Filament::getProfileUrl() !== null),
             ])
             ->login()
-            ->profile()
+            ->profile(EditStaffProfile::class)
             ->authGuard('staff')
             ->multiFactorAuthentication([AppAuthentication::make()->codeWindow(1)], isRequired: true)
             ->authenticatedRoutes(function (Panel $panel): void {
@@ -83,7 +88,7 @@ class AdminPanelProvider extends PanelProvider
             ->resources([
                 ProfileDirectoryResource::class, ProfileResource::class, PhotoResource::class, ReportResource::class,
                 OrderLedgerResource::class, OfflineOrderResource::class, ManualPaymentRequestResource::class, TicketResource::class, LeadResource::class,
-                EventBookingResource::class, HeroBannerResource::class, StaffActivityResource::class,
+                EventBookingResource::class, HeroBannerResource::class, StaffActivityResource::class, StaffUserResource::class,
             ])
             ->pages([OperationsDashboard::class, MailSettingsPage::class, OtpSettingsPage::class])
             ->widgets([BrandOverview::class, MemberActivityChart::class, VerifiedSalesChart::class, EventActivityChart::class, RecentStaffActivity::class])

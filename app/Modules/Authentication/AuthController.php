@@ -38,12 +38,17 @@ class AuthController
         $hasMobile = $details !== null;
         // "both" without a mobile degrades to email-only delivery.
         $channel = $method === 'email' || ! $hasMobile ? 'email' : ($method === 'both' ? 'both' : 'sms');
+        $emailUnavailable = app()->isProduction()
+            && in_array(config('mail.default'), ['log', 'array', 'failover', 'roundrobin'], true);
 
         if ($channel !== 'email') {
+            if ($channel === 'both' && $emailUnavailable) {
+                $channel = 'sms';
+            }
             $key = 'registration-sms:'.hash_hmac('sha256', $details['mobile'], config('app.key'));
             abort_if(RateLimiter::tooManyAttempts($key, 3) || RateLimiter::hit($key, 600) > 3, 429);
         } else {
-            abort_if(app()->isProduction() && in_array(config('mail.default'), ['log', 'array', 'failover', 'roundrobin'], true), 503);
+            abort_if($emailUnavailable, 503);
         }
 
         $registrationCode = RegistrationCode::create([

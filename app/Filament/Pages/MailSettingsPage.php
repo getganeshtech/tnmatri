@@ -6,15 +6,15 @@ use App\Modules\Brand\Brand;
 use App\Modules\CMS\MailSettings;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\Select;
+use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
 use Throwable;
@@ -24,13 +24,13 @@ use Throwable;
  */
 class MailSettingsPage extends Page
 {
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-envelope';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-envelope';
 
     protected static ?string $title = 'SMTP settings';
 
     protected static ?string $navigationLabel = 'SMTP settings';
 
-    protected static string | \UnitEnum | null $navigationGroup = 'Administration';
+    protected static string|\UnitEnum|null $navigationGroup = 'Administration';
 
     public ?array $data = [];
 
@@ -64,7 +64,8 @@ class MailSettingsPage extends Page
             Select::make('scheme')->label('Encryption')->options(['smtp' => 'STARTTLS (port 587)', 'smtps' => 'SSL (port 465)'])
                 ->default('smtp')->required(),
             TextInput::make('username')->label('SMTP email / user')->default('support@tnmatri.com'),
-            TextInput::make('password')->label('SMTP password')->password()->revealable()->helperText('Sent from Hostinger email. Stays encrypted at rest.'),
+            TextInput::make('password')->label('SMTP password')->password()->revealable()
+                ->helperText('Enter a new password to change it. Leave blank to keep the saved password.'),
             TextInput::make('from_address')->label('From address')->default('support@tnmatri.com'),
             TextInput::make('from_name')->label('From name')->default(fn () => $this->brand()->name),
         ])->columns(2);
@@ -124,6 +125,7 @@ class MailSettingsPage extends Page
         } catch (Throwable $exception) {
             Notification::make()->title('Test email failed')->danger()->body($exception->getMessage())->send();
         }
+        $this->form->fill($this->mail()->current($this->brand()));
     }
 
     private function brand(): Brand
