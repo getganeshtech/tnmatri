@@ -200,6 +200,17 @@ class MemberActionController
 
         $message = $result['data']['message'] ?? 'Your changes have been saved.';
 
+        if ($path === 'profile/me' && isset($data['step'])) {
+            $submittedStep = (int) $data['step'];
+            if ($submittedStep >= 8) {
+                return redirect('/dashboard')->with('success', 'Your profile has been submitted for review.');
+            }
+
+            $nextStep = max($submittedStep + 1, (int) ($result['data']['next_step'] ?? $submittedStep + 1));
+
+            return redirect('/profile?step='.$nextStep)->with('success', $message);
+        }
+
         return back()->with('success', $message);
     }
 

@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\StaffActivityResource\Pages\ListStaffActivity;
 use App\Filament\StaffActivity;
 use App\Filament\StaffUser;
+use App\Modules\Profile\Profile;
 use Filament\Facades\Filament;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
@@ -40,7 +41,14 @@ class StaffActivityResource extends Resource
             TextColumn::make('action')->label('Action')->searchable()
                 ->formatStateUsing(fn (string $state) => Str::headline(str_replace('.', ' ', $state))),
             TextColumn::make('actor.name')->label('Staff member'),
-            TextColumn::make('subject_public_id')->label('Reference')->searchable()->copyable(),
+            TextColumn::make('subject_public_id')->label('Reference')->searchable()
+                ->formatStateUsing(fn (?string $state): string => $state
+                    ? (Profile::query()->where('public_id', $state)->value('profile_code') ?? $state)
+                    : '—')
+                ->copyable()
+                ->copyableState(fn (?string $state): string => $state
+                    ? (Profile::query()->where('public_id', $state)->value('profile_code') ?? $state)
+                    : ''),
             TextColumn::make('created_at')->label('Time (IST)')->dateTime(timezone: 'Asia/Kolkata')->sortable(),
         ])->defaultSort('id', 'desc')->emptyStateHeading('No staff activity recorded');
     }

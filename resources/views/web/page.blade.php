@@ -8,8 +8,6 @@
             <div class="form-card">
                 <p class="eyebrow">A thoughtful way to meet</p>
                 <h1>{{ $title }}</h1>
-                @if(session('error'))<p class="notice" role="alert">{{ session('error') }}</p>@endif
-                @if(session('success'))<p class="success" role="status">{{ session('success') }}</p>@endif
                 @if($page === 'login')
                     <p>Sign in to continue to your member account.</p>
                     <form class="form-stack" method="post" action="{{ route('web.action', ['action' => 'login']) }}">
@@ -60,7 +58,9 @@
                 default => '/'.$page,
             };
             $profile = is_array($profile) ? $profile : [];
-            $step = max(1, min(8, (int) ($profile['next_step'] ?? 1)));
+            $nextStep = max(1, min(8, (int) ($profile['next_step'] ?? 1)));
+            $requestedStep = (int) request('step', $nextStep);
+            $step = max(1, min($nextStep, min(8, $requestedStep)));
             $answer = $profile['answers'][$step] ?? $profile['answers'][(string) $step] ?? [];
             $answer = is_array($answer) ? $answer : [];
         @endphp
@@ -141,33 +141,22 @@
                     @endphp
                     <div class="profile-layout">
                         <aside class="profile-aside"><h2>Profile setup</h2><ol class="steps">
-                            @foreach($steps as $index => $stepName)<li @if($step === $index + 1) aria-current="step" @endif>{{ $stepName }}</li>@endforeach
+                            @foreach($steps as $index => $stepName)
+                                @php
+                                    $stepNumber = $index + 1;
+                                @endphp
+                                <li @if($step === $stepNumber) aria-current="step" @endif>
+                                    @if($stepNumber <= $nextStep)
+                                        <a href="/profile?step={{ $stepNumber }}" @if($step === $stepNumber) aria-current="step" @endif>{{ $stepName }}</a>
+                                    @else
+                                        <span>{{ $stepName }}</span>
+                                    @endif
+                                </li>
+                            @endforeach
                         </ol></aside>
                         <section class="form-card">
                             <p class="eyebrow">Step {{ $step }} of 8</p><h2>{{ $steps[$step - 1] }}</h2>
-                            <form class="form-stack" method="post" action="{{ route('web.action', ['action' => 'profile-step']) }}">
-                                @csrf<input type="hidden" name="step" value="{{ $step }}">
-                                @foreach($formFields as $field)
-                                    @php
-                                        $fieldValue = old($field['name'], $answer[$field['name']] ?? '');
-                                    @endphp
-                                    @if($field['type'] === 'textarea')
-                                        <label>{{ $field['label'] }}<textarea name="{{ $field['name'] }}" rows="3" maxlength="500">{{ $fieldValue }}</textarea></label>
-                                    @elseif($field['type'] === 'select')
-                                        <label>{{ $field['label'] }}<select name="{{ $field['name'] }}" @if($field['required'] ?? false) required @endif><option value="">Choose one</option>@foreach($field['options'] as $value => $label)<option value="{{ $value }}" @selected((string) $fieldValue === (string) $value)>{{ $label }}</option>@endforeach</select></label>
-                                    @elseif($field['type'] === 'multi')
-                                        @php
-                                            $selectedValues = is_array($fieldValue) ? $fieldValue : [];
-                                        @endphp
-                                        <label>{{ $field['label'] }}<select name="{{ $field['name'] }}[]" multiple size="5">@foreach($field['options'] as $value => $label)<option value="{{ $value }}" @selected(in_array($value, $selectedValues, true))>{{ $label }}</option>@endforeach</select></label>
-                                    @elseif($field['type'] === 'checkbox')
-                                        <label class="check"><input type="checkbox" name="{{ $field['name'] }}" value="1" required @checked($fieldValue)> {{ $field['label'] }}</label>
-                                    @else
-                                        <label>{{ $field['label'] }}<input type="{{ $field['type'] }}" name="{{ $field['name'] }}" value="{{ $fieldValue }}" @if($field['required'] ?? false) required @endif @if(isset($field['min'])) min="{{ $field['min'] }}" @endif @if(isset($field['max'])) max="{{ $field['max'] }}" @endif></label>
-                                    @endif
-                                @endforeach
-                                <button class="button" type="submit">{{ $step === 8 ? 'Submit profile for review' : 'Save and continue' }}</button>
-                            </form>
+                            @include('web.profile-form', compact('step', 'formFields', 'answer'))
                         </section>
                         <aside class="profile-aside"><h2>Your information</h2><p>Only share information you are comfortable including. You can update your privacy choices at any time.</p><a class="text-link" href="/safety">Read safety guidance</a></aside>
                     </div>

@@ -93,7 +93,7 @@ class WebsiteTest extends TestCase
                 'date_of_birth' => '1995-01-01',
                 'gender' => 'woman',
             ])
-            ->assertRedirect('/profile')
+            ->assertRedirect('/profile?step=2')
             ->assertSessionHas('success');
 
         $this->assertSame('Updated Member', $member->profile()->firstOrFail()->answers[1]['display_name']);

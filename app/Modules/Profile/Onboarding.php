@@ -25,6 +25,13 @@ class Onboarding
     {
         $step = (int) $request->validate(['step' => ['required', 'integer', 'between:1,'.self::REVIEW_STEP]])['step'];
         $answers = $request->validate($this->rules($step, $request));
+        if ($step === 4) {
+            foreach (['family_summary', 'lifestyle_summary', 'interests'] as $field) {
+                if (is_array($answers[$field] ?? null)) {
+                    $answers[$field] = implode(', ', $answers[$field]);
+                }
+            }
+        }
         $user = $request->user();
 
         $profile = DB::transaction(function () use ($user, $step, $answers) {
@@ -167,6 +174,12 @@ class Onboarding
 
     private function rules(int $step, Request $request): array
     {
+        $flexible = function (string $name, int $max) use ($request): array {
+            return is_array($request->input($name))
+                ? ['nullable', 'array', 'list', 'max:20']
+                : ['nullable', 'string', 'max:'.$max];
+        };
+
         return match ($step) {
             1 => [
                 'display_name' => ['required', 'string', 'max:50'],
@@ -186,11 +199,16 @@ class Onboarding
                 'occupation' => ['nullable', 'string', 'max:100'],
             ],
             4 => [
-                ...$this->biodataRules(),
-                'family_summary' => ['nullable', 'string', 'max:500'],
-                'lifestyle_summary' => ['nullable', 'string', 'max:500'],
+                'father_name' => ['nullable', 'string', 'max:80'],
+                'mother_name' => ['nullable', 'string', 'max:80'],
+                'brothers' => ['nullable', 'string', 'max:40'],
+                'sisters' => ['nullable', 'string', 'max:40'],
+                'permanent_address' => ['nullable', 'string', 'max:180'],
+                'residential_address' => ['nullable', 'string', 'max:180'],
+                'family_summary' => $flexible('family_summary', 80),
+                'lifestyle_summary' => $flexible('lifestyle_summary', 80),
                 'diet' => ['nullable', Rule::in(['vegetarian', 'vegan', 'nonvegetarian'])],
-                'interests' => ['nullable', 'string', 'max:200'],
+                'interests' => $flexible('interests', 60),
             ],
             5 => [
                 'birth_time' => ['nullable', 'date_format:H:i'],

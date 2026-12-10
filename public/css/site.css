@@ -57,8 +57,8 @@ h3 { font-size: 1rem; letter-spacing: -.018em; }
 .header-row .desktop-header-nav { gap: clamp(.7rem, 1.8vw, 1.3rem); }
 .header-account { display: flex; align-items: center; gap: .45rem; margin-left: .15rem; padding-left: .65rem; border-left: 1px solid var(--line); }
 .header-account > a:not(.button) { margin-right: .15rem; }
-.header-account .button, .mobile-header-actions > .button, .mobile-header-actions form .button { white-space: nowrap; }
-.mobile-header-actions { display: none; }
+.header-account .button { white-space: nowrap; }
+.mobile-menu { display: none; }
 .wordmark { display: inline-flex; align-items: center; gap: .65rem; color: var(--plum-dark); font-size: clamp(1.02rem, 2.5vw, 1.32rem); font-weight: 800; letter-spacing: -.045em; line-height: 1.1; white-space: nowrap; }
 .wordmark-logo { display: block; width: 13.25rem; height: auto; }
 .brand-mark { position: relative; width: 2.35rem; aspect-ratio: 1; flex: 0 0 auto; display: block; border-radius: .72rem; background: var(--plum); }
@@ -113,7 +113,7 @@ h3 { font-size: 1rem; letter-spacing: -.018em; }
 .home-section { padding-block: clamp(2rem, 5vw, 4rem); }
 .home-section > h2 { margin-bottom: 1.2rem; }
 .service-grid, .result-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.service-card { display: grid; justify-items: start; align-content: start; gap: .55rem; padding: clamp(1rem, 2.5vw, 1.5rem); background: #fff; border: 1px solid var(--line); border-radius: .85rem; box-shadow: var(--shadow); }
+.service-card { display: grid; justify-items: center; align-content: start; gap: .55rem; padding: clamp(1rem, 2.5vw, 1.5rem); background: #fff; border: 1px solid var(--line); border-radius: .85rem; box-shadow: var(--shadow); text-align: center; }
 .service-icon { margin-bottom: .28rem; }
 .service-card p, .city-directory p { color: var(--muted); }
 .service-card a { margin-top: .25rem; }
@@ -420,8 +420,7 @@ textarea { resize: vertical; }
 @media (max-width: 840px) {
   .header-row { min-height: 0; padding-block: .5rem; gap: .45rem; }
   .header-row .desktop-header-nav { display: none; }
-  .mobile-header-actions { display: flex; align-items: center; gap: .4rem; flex: 0 0 auto; }
-  .mobile-menu { position: relative; }
+  .mobile-menu { display: block; position: relative; }
   .mobile-menu summary { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border: 1px solid #dfcbd7; border-radius: .45rem; color: var(--plum); background: #faf0f5; list-style: none; cursor: pointer; }
   .mobile-menu summary::-webkit-details-marker { display: none; }
   .mobile-menu-icon { width: 1rem; height: .68rem; border-block: 2px solid currentColor; background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat; }
@@ -458,7 +457,7 @@ textarea { resize: vertical; }
   .events-photo { min-height: 0; }
   .home-hero { padding-block: 1rem; }
   .hero-slider { min-height: clamp(15rem, 58vw, 20rem); }
-  .feature-grid > div { gap: .35rem; padding: .65rem .4rem; align-items: flex-start; flex-direction: column; }
+  .feature-grid > div { gap: .35rem; padding: .65rem .4rem; align-items: center; flex-direction: column; text-align: center; }
   .feature-grid strong { font-size: .875rem; line-height: 1.25; }
   .feature-grid small { display: none; }
   .feature-icon { width: 2.05rem; font-size: .97rem; }

@@ -46,23 +46,31 @@
                 <a href="/plans">Membership</a>
                 <a href="/events">Wedding &amp; events</a>
                 <a href="/safety">Safety</a>
-                @if(session('matrimony.member_token'))
-                    <a href="/dashboard">Dashboard</a>
-                @else
-                    <a class="button button-small" href="/register">Join free</a>
-                @endif
             </nav>
-            <nav class="mobile-header-actions" aria-label="Account navigation">
-                @if(session('matrimony.member_token'))
-                    <a class="button button-small" href="/dashboard">Dashboard</a>
-                @else
-                    <a class="button button-small" href="/register">Join free</a>
-                @endif
-            </nav>
+            @if(session('matrimony.member_token'))
+                <a class="header-cta button button-small" href="/dashboard">Dashboard</a>
+            @else
+                <a class="header-cta button button-small" href="/register">Join free</a>
+            @endif
+            <details class="mobile-menu">
+                <summary aria-label="Open menu"><span class="mobile-menu-icon" aria-hidden="true"></span></summary>
+                <nav class="mobile-menu-links" aria-label="Mobile navigation">
+                    <a href="/">Home</a>
+                    <a href="/discover">Discover</a>
+                    <a href="/plans">Membership</a>
+                    <a href="/events">Wedding &amp; events</a>
+                    <a href="/safety">Safety</a>
+                    @if(session('matrimony.member_token'))
+                        <a class="button button-small" href="/dashboard">Dashboard</a>
+                    @else
+                        <a class="button button-small" href="/register">Join free</a>
+                    @endif
+                </nav>
+            </details>
         </div>
     </header>
     @if(session('error') || session('success'))
-        <div class="shell flash-message" role="{{ session('error') ? 'alert' : 'status' }}">
+        <div class="flash-message" role="{{ session('error') ? 'alert' : 'status' }}" aria-live="polite">
             @if(session('error'))<p class="notice">{{ session('error') }}</p>@endif
             @if(session('success'))<p class="success">{{ session('success') }}</p>@endif
         </div>
@@ -70,6 +78,18 @@
     <main id="main">
         @yield('content')
     </main>
+    @php($cities = ['Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem', 'Tirunelveli', 'Kanchipuram', 'Tiruvannamalai', 'Villupuram', 'Chengalpattu', 'Thiruvallur', 'Erode', 'Hosur', 'Hyderabad', 'Karur', 'Kochi', 'Mumbai', 'Nagercoil', 'Puducherry', 'Thanjavur', 'Thoothukudi', 'Tiruppur', 'Vellore'])
+    <section class="city-links-block" aria-labelledby="city-links-title">
+        <div class="shell">
+            <p class="eyebrow">Find someone close to home</p>
+            <h2 id="city-links-title">Matrimony by city</h2>
+            <nav aria-label="Matrimony by city links">
+                @foreach($cities as $city)
+                    <a href="/matrimony/{{ str($city)->slug() }}">{{ $city }} matrimony</a>
+                @endforeach
+            </nav>
+        </div>
+    </section>
     <footer class="footer">
         <div class="shell footer-row">
             <div class="footer-brand">
@@ -108,5 +128,17 @@
             </div>
         </div>
     </footer>
+    @if(session('error') || session('success'))
+        <script>window.setTimeout(function () { var message = document.querySelector('.flash-message'); if (message) message.classList.add('is-hidden'); }, 5200);</script>
+    @endif
+    <script>
+        document.querySelectorAll('[data-copy-address]').forEach(function (checkbox) {
+            checkbox.addEventListener('change', function () {
+                var source = document.querySelector(checkbox.dataset.sourceAddress);
+                var target = document.querySelector(checkbox.dataset.copyAddress);
+                if (source && target && checkbox.checked) target.value = source.value;
+            });
+        });
+    </script>
 </body>
 </html>

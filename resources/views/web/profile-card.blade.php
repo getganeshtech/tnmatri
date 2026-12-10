@@ -1,6 +1,6 @@
 @php
     $profileId = $candidate['id'] ?? $candidate['public_id'] ?? null;
-    $profileName = $candidate['name'] ?? $candidate['display_name'] ?? 'Member';
+    $profileName = $candidate['name'] ?? $candidate['display_name'] ?? 'Profile';
     $profileCode = $candidate['profile_code'] ?? null;
 @endphp
 <article class="candidate">

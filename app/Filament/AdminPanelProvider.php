@@ -7,6 +7,7 @@ use App\Filament\Pages\MailSettingsPage;
 use App\Filament\Pages\OperationsDashboard;
 use App\Filament\Pages\OtpSettingsPage;
 use App\Filament\Resources\EventBookingResource;
+use App\Filament\Resources\EmailSubscriptionResource;
 use App\Filament\Resources\HeroBannerResource;
 use App\Filament\Resources\LeadResource;
 use App\Filament\Resources\ManualPaymentRequestResource;
@@ -65,6 +66,8 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::STYLES_AFTER,
                 fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('css/admin-profile.css')).'">'),
                 scopes: [ViewProfile::class, PrintProfile::class])
+            ->renderHook(PanelsRenderHook::STYLES_AFTER,
+                fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('css/admin.css')).'">'))
             ->sidebarCollapsibleOnDesktop()
             ->maxContentWidth(Width::Full)
             ->navigationGroups(['Members & safety', 'Commerce', 'Client services', 'Website', 'Administration'])
@@ -89,6 +92,7 @@ class AdminPanelProvider extends PanelProvider
                 ProfileDirectoryResource::class, ProfileResource::class, PhotoResource::class, ReportResource::class,
                 OrderLedgerResource::class, OfflineOrderResource::class, ManualPaymentRequestResource::class, TicketResource::class, LeadResource::class,
                 EventBookingResource::class, HeroBannerResource::class, StaffActivityResource::class, StaffUserResource::class,
+                EmailSubscriptionResource::class,
             ])
             ->pages([OperationsDashboard::class, MailSettingsPage::class, OtpSettingsPage::class])
             ->widgets([BrandOverview::class, MemberActivityChart::class, VerifiedSalesChart::class, EventActivityChart::class, RecentStaffActivity::class])

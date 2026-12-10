@@ -65,6 +65,7 @@ class ProfileDiscovery
                 'id' => $profile->public_id,
                 'profile_code' => $profile->profile_code,
                 'gender' => $profile->gender,
+                'name' => $profile->display_name,
                 'age' => $profile->date_of_birth?->age,
                 'education' => $profile->education,
                 'occupation' => $profile->occupation,
