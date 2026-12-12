@@ -34,7 +34,15 @@
                         @csrf
                         <input type="hidden" name="next" value="{{ $nextUrl }}">
                         <label>Email address <input type="email" name="email" autocomplete="email" maxlength="190" value="{{ old('email') }}" required></label>
-                        <label>Password <input type="password" name="password" autocomplete="current-password" maxlength="72" required></label>
+                        <label>Password
+                            <span class="password-field">
+                                <input type="password" name="password" autocomplete="current-password" maxlength="72" required>
+                                <button class="password-toggle" type="button" aria-label="Show password" aria-pressed="false">
+                                    <svg class="password-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg class="password-eye-slash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a15.7 15.7 0 0 1-3.1 3.9M6.2 6.2C3.5 8.1 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 5.8-1.7"/></svg>
+                                </button>
+                            </span>
+                        </label>
                         <button class="button" type="submit">Sign in</button>
                     </form>
                     <p><a href="{{ route('member.forgot') }}">Forgot password?</a></p>
@@ -119,7 +127,6 @@
                 @endphp
                 <header class="member-dashboard-greeting">
                     <h1>@if($memberName !== '')Welcome, <span translate="no">{{ $memberName }}</span>@else Welcome to your dashboard @endif</h1>
-                    <a class="text-link" href="{{ route('member.mobile.verify') }}">Verify Mobile Number</a>
                 </header>
             @elseif($page !== 'profile-detail')
                 <p class="eyebrow">Member space</p>
@@ -138,6 +145,18 @@
                         'suspended' => 'Your profile is unavailable. Contact member support for help.',
                     ][$status] ?? 'Continue setting up your profile.';
                 @endphp
+                @if(!($profile['mobile_verified'] ?? false))
+                    <section class="dashboard-mobile-verification" aria-labelledby="dashboard-mobile-title">
+                        <span class="dashboard-mobile-verification-icon" aria-hidden="true"><x-heroicon-o-device-phone-mobile /></span>
+                        <div class="dashboard-mobile-verification-copy">
+                            <h2 id="dashboard-mobile-title">Verify your mobile number</h2>
+                            <p>Request a 6-digit SMS code and confirm the phone number on your account.</p>
+                        </div>
+                        <a class="button dashboard-mobile-verification-action" href="{{ route('member.mobile.verify') }}">
+                            Verify now <x-heroicon-o-arrow-right aria-hidden="true" />
+                        </a>
+                    </section>
+                @endif
                 <div class="dashboard-stat-grid">
                     <a class="dashboard-stat dashboard-stat-profile" href="/profile">
                         <h2>Profile status</h2>
@@ -182,7 +201,7 @@
                         <h2>Quick links</h2>
                         <ul class="dashboard-links">
                             <li><a href="/discover">Discover profiles</a></li><li><a href="/matches">View matches</a></li>
-                            <li><a href="/profile/privacy">Manage privacy</a></li><li><a href="/support">Contact support</a></li>
+                            <li><a href="/support">Contact support</a></li>
                         </ul>
                     </section>
                 </div>
@@ -448,7 +467,7 @@
                                 @endforeach
                             </div>
                         @endif
-                        @if(!empty($interest['conversation']))<a class="text-link" href="/messages/{{ $interest['conversation'] }}">Open conversation</a>@endif
+                        @if(!empty($interest['conversation']))<a class="button conversation-open-button" href="/messages/{{ $interest['conversation'] }}"><span>Open conversation</span><span aria-hidden="true">→</span></a>@endif
                     </article>
                 @empty<p class="empty">You do not have any interests yet.</p>@endforelse
             @elseif($page === 'shortlist')
@@ -560,13 +579,13 @@
                             @endphp
                             <article class="plan-card"><div class="plan-heading"><h2>{{ $product['name'] ?? $product['label'] ?? 'Membership option' }}</h2><p>{{ isset($product['amount_minor']) ? '₹'.number_format($product['amount_minor'] / 100, 0) : ($product['price_rupees'] ?? $product['price'] ?? '') }}</p></div>
                                 <dl class="plan-details">
+                                    @if($page === 'billing')
+                                        @include('web.membership-duration', ['hours' => $product['duration_hours'] ?? null])
+                                    @endif
                                     @foreach($product as $key => $value)
+                                        @continue($page === 'billing' && $key === 'duration_hours')
                                         @if(is_scalar($value) && !in_array($key, ['name', 'label', 'price', 'price_rupees', 'slug', 'product_slug', 'amount_minor', 'available'], true))
-                                            @if($page === 'billing' && $key === 'duration_hours')
-                                                <div><dt>Duration</dt><dd>{{ rtrim(rtrim(number_format($value / 24, 2, '.', ''), '0'), '.') }} {{ $value == 24 ? 'day' : 'days' }}</dd></div>
-                                            @else
-                                                <div><dt>{{ ucwords(str_replace('_', ' ', $key)) }}</dt><dd @class(['boost-description' => $page === 'boosts' && $key === 'description'])>{{ $value }}</dd></div>
-                                            @endif
+                                            <div><dt>{{ ucwords(str_replace('_', ' ', $key)) }}</dt><dd @class(['boost-description' => $page === 'boosts' && $key === 'description'])>{{ $value }}</dd></div>
                                         @endif
                                     @endforeach
                                 </dl>

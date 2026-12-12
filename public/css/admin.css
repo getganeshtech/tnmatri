@@ -103,3 +103,56 @@
     .operations-dashboard .operations-period { max-width: none; }
     .operations-dashboard .fi-wi-stats-overview-stat { min-height: 0; }
 }
+.porutham-check-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem;
+    margin-block: .75rem 1rem;
+    padding: 0;
+    list-style: none;
+}
+
+.porutham-check {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+    min-width: 0;
+    padding: .65rem .75rem;
+    border: 1px solid var(--gray-200, #e5e7eb);
+    border-radius: .65rem;
+    background: var(--gray-50, #f9fafb);
+}
+
+.porutham-check > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.porutham-check > strong {
+    flex: none;
+    padding: .2rem .5rem;
+    border-radius: 999px;
+    font-size: .75rem;
+}
+
+.porutham-check-match > strong {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.porutham-check-partial > strong {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.porutham-check-miss > strong {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+@media (max-width: 640px) {
+    .porutham-check-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

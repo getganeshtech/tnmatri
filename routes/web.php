@@ -3,6 +3,7 @@
 use App\Http\Controllers\Web\MemberActionController;
 use App\Http\Controllers\Web\MemberPasswordController;
 use App\Http\Controllers\Web\SiteController;
+use App\Http\Controllers\Web\StaffMemberPreviewController;
 use App\Http\Controllers\Web\SupportConversationController;
 use App\Services\Web\CityMap;
 use Illuminate\Support\Facades\Route;
@@ -25,6 +26,8 @@ Route::get('/sitemap.xml', function () {
     ], 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
 });
 Route::get('/sign-out', [SiteController::class, 'confirmLogout']);
+Route::post('/staff-member-preview/stop', [StaffMemberPreviewController::class, 'stop'])
+    ->name('staff-member-preview.stop');
 Route::get('/support/guest', [SupportConversationController::class, 'guest'])->name('support.guest');
 Route::post('/support/guest', [SupportConversationController::class, 'start'])
     ->middleware('throttle:4,1,guest-support-start:')->name('support.guest.start');

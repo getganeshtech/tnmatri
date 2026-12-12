@@ -99,11 +99,14 @@ class ProfileDirectoryResource extends Resource
             Section::make('Family and lifestyle')->schema([
                 TextInput::make('father_name')->label('Father’s name')->maxLength(80),
                 TextInput::make('mother_name')->label('Mother’s name')->maxLength(80),
-                Textarea::make('brothers')->rows(2)->maxLength(160),
-                Textarea::make('sisters')->rows(2)->maxLength(160),
-                Textarea::make('family_summary')->label('Family background')->rows(2)->maxLength(500),
-                Textarea::make('lifestyle_summary')->label('Lifestyle')->rows(2)->maxLength(500),
-                Textarea::make('interests')->rows(2)->maxLength(200),
+                Textarea::make('brothers')->rows(2)->maxLength(160)->formatStateUsing(fn (?string $state) => self::titleCase($state))
+                    ->helperText('Use a readable label such as One Elder or One Younger.'),
+                Textarea::make('sisters')->rows(2)->maxLength(160)->formatStateUsing(fn (?string $state) => self::titleCase($state))
+                    ->helperText('Use a readable label such as One Elder or One Younger.'),
+                Textarea::make('family_summary')->label('Family background')->rows(2)->maxLength(500)->formatStateUsing(fn (?string $state) => self::titleCase($state)),
+                Textarea::make('lifestyle_summary')->label('Lifestyle')->rows(2)->maxLength(500)->formatStateUsing(fn (?string $state) => self::titleCase($state)),
+                Textarea::make('interests')->rows(2)->maxLength(200)->formatStateUsing(fn (?string $state) => self::titleCase($state))
+                    ->helperText('Separate interests with commas, for example Travel, Volunteering.'),
             ])->columns(2),
             Section::make('Birth details')->columns(2)->schema([
                 TimePicker::make('birth_time')->seconds(false),
@@ -143,7 +146,7 @@ class ProfileDirectoryResource extends Resource
                 'rejected' => 'Returned', 'deactivated' => 'Deactivated', 'suspended' => 'Suspended',
                 'blocked' => 'Blocked', 'deleted' => 'Deleted',
             ]),
-        ])->recordActions(ProfileActions::menu(), RecordActionsPosition::AfterCells)
+        ])->recordActions([ProfileActions::openMemberAccount(), ProfileActions::menu()], RecordActionsPosition::AfterCells)
             ->emptyStateHeading('No profiles match these filters');
     }
 
@@ -157,5 +160,16 @@ class ProfileDirectoryResource extends Resource
             'print' => PrintProfile::route('/{record}/print'),
             'porutham' => PoruthamProfile::route('/{record}/porutham'),
         ];
+    }
+
+    private static function titleCase(?string $state): ?string
+    {
+        if (blank($state)) {
+            return $state;
+        }
+
+        return collect(explode(',', $state))
+            ->map(fn (string $part) => \Illuminate\Support\Str::headline(trim($part)))
+            ->implode(', ');
     }
 }

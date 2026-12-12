@@ -106,6 +106,14 @@ class Moderation
                     continue;
                 }
                 $value = $data[$field] === '' ? null : $data[$field];
+                if (in_array($field, ['brothers', 'sisters'], true) && is_string($value)) {
+                    $value = match (mb_strtolower(trim($value))) {
+                        'one elder' => 'one_elder',
+                        'one younger' => 'one_younger',
+                        'four plus', '4 or more' => 'four_plus',
+                        default => $value,
+                    };
+                }
                 $current = $answers[$step][$field] ?? null;
 
                 if ($value !== $current) {

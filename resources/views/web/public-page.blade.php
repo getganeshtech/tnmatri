@@ -1,4 +1,4 @@
-<section class="shell prose-page">
+<section @class(['shell', 'prose-page', 'membership-page' => $page === 'plans'])>
     @foreach($apiErrors as $message)<p class="notice" role="status">{{ $message }}</p>@endforeach
 
     @if($page === 'city')
@@ -23,7 +23,11 @@
         @php
             $items = $page === 'plans' ? ($records['plans'] ?? []) : ($records['packages'] ?? []);
         @endphp
-        <header class="plans-intro"><p class="eyebrow">Clear choices, no pressure</p><h1>{{ $title }}</h1><p>Choose an option that fits your journey. Your profile remains under your control.</p></header>
+        <header class="plans-intro">
+            @if($page !== 'plans')<p class="eyebrow">Clear choices, no pressure</p>@endif
+            <h1>{{ $title }}</h1>
+            <p>Choose an option that fits your journey. Your profile remains under your control.</p>
+        </header>
         <div class="plans-catalog">
             @if($items)
                 <div class="plans-grid">
@@ -31,16 +35,24 @@
                         <article class="plan-card" data-plan="{{ $item['slug'] ?? '' }}">
                             <div class="plan-heading"><h2>{{ $item['name'] ?? 'Option' }}</h2>
                                 <p>{{ isset($item['amount_minor']) ? '₹'.number_format($item['amount_minor'] / 100, 0) : '' }}</p>
-                                @if(isset($item['duration_hours']))<span>{{ $item['duration_hours'] % 24 === 0 ? intdiv($item['duration_hours'], 24).' days' : $item['duration_hours'].' hours' }}</span>@endif
+                                @if($page !== 'plans' && isset($item['duration_hours']))<span>{{ $item['duration_hours'] % 24 === 0 ? intdiv($item['duration_hours'], 24).' days' : $item['duration_hours'].' hours' }}</span>@endif
                             </div>
                             <dl class="plan-details">
+                                @if($page === 'plans')
+                                    @include('web.membership-duration', ['hours' => $item['duration_hours'] ?? null])
+                                @endif
                                 @foreach($item as $key => $value)
+                                    @continue($page === 'plans' && in_array($key, ['duration_hours', 'available'], true))
                                     @if(!in_array($key, ['slug', 'name', 'amount_minor'], true) && is_scalar($value))
                                         <div><dt>{{ ucwords(str_replace('_', ' ', $key)) }}</dt><dd>{{ $value }}</dd></div>
                                     @endif
                                 @endforeach
                             </dl>
-                            <a class="button button-outline plan-action" href="/register">Create a profile to continue</a>
+                            @if($page === 'plans' && !($item['available'] ?? true))
+                                <p class="plan-action">Currently unavailable</p>
+                            @else
+                                <a class="button button-outline plan-action" href="/register">Create a profile to continue</a>
+                            @endif
                         </article>
                     @endforeach
                 </div>
@@ -107,14 +119,32 @@
                         @endforeach
                     </fieldset>
                     <label>Contact name <input name="contact_name" maxlength="100" required></label>
-                    <label>Contact phone <input type="tel" name="contact_phone" maxlength="20" required></label>
-                    <label>Alternate phone <input type="tel" name="alternate_phone" maxlength="20"></label>
+                    <label>Contact phone <input type="tel" name="contact_phone" inputmode="tel" autocomplete="tel" maxlength="20" required></label>
+                    <label>Alternate phone <input type="tel" name="alternate_phone" inputmode="tel" autocomplete="tel-national" maxlength="20"></label>
                     <label>Contact email <input type="email" name="contact_email" maxlength="190"></label>
                     <label class="event-enquiry-full">Address <textarea name="contact_address" maxlength="400" rows="3"></textarea></label>
                     <label class="event-enquiry-full">Notes <textarea name="request_notes" maxlength="2000" rows="4"></textarea></label>
                     <button class="button" type="submit">Send request</button>
                 </form>
         </div>
+        @if(session('success'))
+            <dialog class="event-quote-success" data-event-quote-success aria-labelledby="event-quote-success-title" aria-describedby="event-quote-success-message">
+                <h2 id="event-quote-success-title">Request sent successfully</h2>
+                <p id="event-quote-success-message">{{ session('success') }}</p>
+                <button class="button" type="button" data-close-event-quote>Close</button>
+            </dialog>
+            <script>
+                (() => {
+                    const dialog = document.querySelector('[data-event-quote-success]');
+                    if (!dialog) return;
+                    dialog.showModal();
+                    dialog.querySelector('[data-close-event-quote]').addEventListener('click', () => dialog.close());
+                    dialog.addEventListener('click', event => {
+                        if (event.target === dialog) dialog.close();
+                    });
+                })();
+            </script>
+        @endif
     @elseif($page === 'faq')
         <p class="eyebrow">Help and guidance</p><h1>Frequently asked questions</h1>
         <div class="faq-list">

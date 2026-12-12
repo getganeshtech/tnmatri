@@ -161,6 +161,7 @@ class Onboarding
             'profile_code' => $profile?->profile_code,
             'display_name' => $profile?->display_name ?? data_get($profile?->answers, '1.display_name'),
             'email' => $user->email,
+            'mobile_verified' => $user->mobile_verified_at !== null,
             'status' => $profile?->status ?? 'draft',
             'next_step' => $profile?->next_step ?? 1,
             'contact_sharing' => (bool) $profile?->contact_sharing,

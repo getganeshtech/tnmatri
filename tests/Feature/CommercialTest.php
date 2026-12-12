@@ -326,7 +326,7 @@ class CommercialTest extends TestCase
         $member = $gold->user->createToken('member', ['member'])->plainTextToken;
 
         $this->withSession(['matrimony.member_token' => $member])->get('/billing')->assertOk()
-            ->assertSeeText('Upgrade membership')->assertSeeText('90 days')->assertSeeText('180 days')->assertSeeText('365 days')
+            ->assertSeeText('Upgrade membership')->assertSeeText('No. of Days')->assertSee('<dd>90</dd>', false)->assertSee('<dd>180</dd>', false)->assertSee('<dd>365</dd>', false)
             ->assertSeeText($oldExpiry->setTimezone('Asia/Kolkata')->format('d M Y, g:i A').' IST')->assertDontSeeText('Duration Hours');
         $platinum = $this->submit($member, $this->payment('membership', 'platinum', 'TEST-UPGRADE-002'));
         $this->review($finance, $platinum, 'paid');

@@ -8,7 +8,10 @@
             @else
                 <p>Preview unavailable</p>
             @endif
-            <figcaption>{{ $photo->status === 'pending' ? 'Awaiting photo review' : ucfirst($photo->status) }}</figcaption>
+            <figcaption>
+                {{ $photo->status === 'pending' ? 'Awaiting photo review' : ucfirst($photo->status) }}
+                · {{ $photo->visibility === 'members' ? 'Visible to members after approval' : 'Only visible to member' }}
+            </figcaption>
         </figure>
     @empty
         <p>{{ $emptyMessage }}</p>

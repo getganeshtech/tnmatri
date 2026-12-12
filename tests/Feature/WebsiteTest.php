@@ -211,6 +211,21 @@ class WebsiteTest extends TestCase
         $this->get('/dashboard')->assertOk()->assertSee('aria-label="Verified by profile review"', false);
     }
 
+    public function test_membership_cards_show_plan_duration_in_days(): void
+    {
+        $this->seed();
+        $response = $this->get('/plans')->assertOk()->assertDontSee('Duration Hours');
+        $document = new \DOMDocument();
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+
+        foreach (['free' => 'No expiry', 'silver' => '90', 'gold' => '180', 'platinum' => '365', 'elite' => '180'] as $plan => $days) {
+            $this->assertSame($days, $xpath->evaluate(
+                "normalize-space(//article[@data-plan='$plan']//dt[.='No. of Days']/following-sibling::dd[1])"
+            ));
+        }
+    }
+
     public function test_public_pages_render_with_the_laravel_api(): void
     {
         $this->seed();

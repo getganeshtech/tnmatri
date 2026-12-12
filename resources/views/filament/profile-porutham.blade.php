@@ -17,14 +17,15 @@
             @if ($entry['match']['score'] !== null)
                 <p>{{ $entry['match']['score'] }}% preference fit</p>
             @endif
-            <details>
-                <summary>See all ten checks</summary>
-                <ul>
-                    @foreach ($entry['porutham']['checks'] as $check => $status)
-                        <li>{{ $check }} · {{ match ($status) { 'match' => 'Match', 'partial' => 'Partial', default => 'No match' } }}</li>
-                    @endforeach
-                </ul>
-            </details>
+            <h3>10 Porutham checks</h3>
+            <ul class="porutham-check-list">
+                @foreach ($entry['porutham']['checks'] as $check => $status)
+                    <li @class(['porutham-check', 'porutham-check-match' => $status === 'match', 'porutham-check-partial' => $status === 'partial', 'porutham-check-miss' => ! in_array($status, ['match', 'partial'], true)])>
+                        <span>{{ $check }}</span>
+                        <strong>{{ match ($status) { 'match' => 'Match', 'partial' => 'Partial', default => 'No match' } }}</strong>
+                    </li>
+                @endforeach
+            </ul>
             <x-filament::link :href="\App\Filament\Resources\ProfileDirectoryResource::getUrl('view', ['record' => $entry['profile']['profile_code']])">View profile</x-filament::link>
         </x-filament::section>
     @endforeach

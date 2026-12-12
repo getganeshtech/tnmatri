@@ -6,10 +6,11 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="@yield('description', 'Thoughtful Tamil matrimony with privacy, safety and meaningful matches.')">
     <title>@yield('title', 'Tamizhan Matrimony')</title>
+    <link rel="icon" href="{{ asset('favicon.ico') }}?v=2a45ec7e" type="image/x-icon" sizes="16x16 32x32 48x48 64x64">
     @yield('metadata')
     <link rel="preload" href="{{ asset('inter-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="{{ asset('css/site.css') }}?v=tamil-headings-1">
-    <link rel="stylesheet" href="{{ asset('css/laravel-overrides.css') }}?v=mobile-hero-title-1">
+    <link rel="stylesheet" href="{{ asset('css/site.css') }}?v=tnmatri-20261212-2">
+    <link rel="stylesheet" href="{{ asset('css/laravel-overrides.css') }}?v=mobile-hero-title-2">
     <script src="{{ asset('js/site-language.js') }}?v=3" defer></script>
 </head>
 @php
@@ -18,8 +19,17 @@
     $supportPhone = config('matrimony.support_phone');
     $supportChatUrl = config('matrimony.support_chat_url');
     $supportPath = session('matrimony.member_token') ? '/support' : route('support.guest', absolute: false);
+    $staffMemberPreview = session('matrimony.staff_member_preview');
 @endphp
 <body>
+    @if($staffMemberPreview)
+        <aside class="staff-member-preview-banner" role="status">
+            <div><strong>Staff preview active</strong><span> You are viewing this member account. Changes affect their profile.</span></div>
+            <form method="post" action="{{ route('staff-member-preview.stop') }}">@csrf
+                <button class="button button-small" type="submit">Return to admin</button>
+            </form>
+        </aside>
+    @endif
     <a class="skip" href="#main">Skip to content</a>
     <div class="quick-bar">
         <div class="shell quick-row">
@@ -34,10 +44,16 @@
                     <a class="header-home" href="/" aria-label="Home" title="Home">
                         <x-heroicon-s-home aria-hidden="true" />
                     </a>
-                    <form method="post" action="{{ route('web.action', ['action' => 'logout']) }}">
-                        @csrf
-                        <button class="button button-small header-sign-out" type="submit">Sign out</button>
-                    </form>
+                    @if($staffMemberPreview)
+                        <form method="post" action="{{ route('staff-member-preview.stop') }}">@csrf
+                            <button class="button button-small header-sign-out" type="submit">Return to admin</button>
+                        </form>
+                    @else
+                        <form method="post" action="{{ route('web.action', ['action' => 'logout']) }}">
+                            @csrf
+                            <button class="button button-small header-sign-out" type="submit">Sign out</button>
+                        </form>
+                    @endif
                 @else
                     <a href="/login">Sign in</a>
                 @endif
@@ -56,7 +72,7 @@
                 <a href="/safety">Safety</a>
             </nav>
             <div class="header-actions">
-                <select class="site-language" id="site-language" aria-label="Website language" data-translations="{{ asset('js/site-ta.json') }}?v=8" translate="no">
+                <select class="site-language" id="site-language" aria-label="Website language" data-translations="{{ asset('js/site-ta.json') }}?v=9" translate="no">
                     <option value="en" lang="en">English</option>
                     <option value="ta" lang="ta">தமிழ்</option>
                 </select>
@@ -151,6 +167,17 @@
         <script>window.setTimeout(function () { var message = document.querySelector('.flash-message'); if (message) message.classList.add('is-hidden'); }, 5200);</script>
     @endif
     <script>
+        document.querySelectorAll('.password-toggle').forEach(function (toggle) {
+            toggle.addEventListener('click', function () {
+                var input = toggle.closest('.password-field').querySelector('input');
+                var showPassword = input.type === 'password';
+                input.type = showPassword ? 'text' : 'password';
+                toggle.setAttribute('aria-pressed', showPassword ? 'true' : 'false');
+                toggle.setAttribute('aria-label', showPassword ? 'Hide password' : 'Show password');
+                toggle.title = showPassword ? 'Hide password' : 'Show password';
+            });
+        });
+
         const headerClock = document.querySelector('.header-clock');
         const indiaDateTime = new Intl.DateTimeFormat('en-GB', {
             timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric',

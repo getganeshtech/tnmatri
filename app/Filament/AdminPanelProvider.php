@@ -68,7 +68,7 @@ class AdminPanelProvider extends PanelProvider
                 fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('css/admin-profile.css')).'">'),
                 scopes: [ViewProfile::class, PrintProfile::class])
             ->renderHook(PanelsRenderHook::STYLES_AFTER,
-                fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('css/admin.css')).'?v=crm-2">'))
+                fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('css/admin.css')).'?v=crm-3">'))
             ->renderHook(PanelsRenderHook::STYLES_AFTER,
                 fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('css/admin-login.css')).'?v=2">'),
                 scopes: [StaffLogin::class])
@@ -87,6 +87,7 @@ class AdminPanelProvider extends PanelProvider
                     ->visible(fn () => Filament::auth()->check() && Filament::getProfileUrl() !== null),
             ])
             ->login(StaffLogin::class)
+            ->revealablePasswords()
             ->profile(EditStaffProfile::class)
             ->authGuard('staff')
             ->multiFactorAuthentication([AppAuthentication::make()->codeWindow(1)], isRequired: true)

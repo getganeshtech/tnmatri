@@ -5,10 +5,13 @@ namespace App\Filament\Resources;
 use App\Filament\StaffUser;
 use App\Modules\Profile\Moderation;
 use App\Modules\Profile\Profile;
+use App\Modules\Profile\StaffMemberPreview;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
+use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
 
 class ProfileActions
 {
@@ -34,6 +37,21 @@ class ProfileActions
             ->url(fn (Profile $record) => ProfileDirectoryResource::getUrl('view', ['record' => $record->profile_code]));
 
         return ActionGroup::make([$view, ...$actions])->label('Actions')->button()->color('gray');
+    }
+
+    public static function openMemberAccount(): Action
+    {
+        return Action::make('openMemberAccount')->label('Open member account')->icon('heroicon-o-arrow-top-right-on-square')
+            ->color('gray')->requiresConfirmation()->modalHeading('Open this member account?')
+            ->modalDescription('A 20-minute session will open as this member. Staff access start and end are recorded. Changes you make will affect their account. Use “Return to admin” to exit.')
+            ->modalSubmitActionLabel('Open member account')
+            ->visible(fn (Profile $record) => self::isBrandAdmin() && $record->status !== 'deleted')
+            ->action(function (Profile $record, Request $request): RedirectResponse {
+                $staff = Filament::auth()->user();
+                abort_unless($staff instanceof StaffUser && $staff->allows('brand_admin'), 403);
+
+                return app(StaffMemberPreview::class)->start($staff, $record, $request);
+            });
     }
 
     public static function reviewActions(bool $includeReview = true): array

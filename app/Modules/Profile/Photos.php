@@ -19,6 +19,26 @@ class Photos
 {
     public const MAX_PHOTOS = 8;
 
+    public function removeForStaff(\App\Filament\StaffUser $staff, Profile $profile, string $photoId): void
+    {
+        abort_unless($staff->allows('brand_admin', 'moderator') && (int) $staff->brand_id === (int) $profile->brand_id, 403);
+        $path = DB::transaction(function () use ($staff, $profile, $photoId) {
+            $actor = \App\Filament\StaffUser::query()->where('active', true)->lockForUpdate()->findOrFail($staff->id);
+            abort_unless($actor->allows('brand_admin', 'moderator') && (int) $actor->brand_id === (int) $profile->brand_id, 403);
+            $photo = Photo::query()->where('brand_id', $profile->brand_id)->where('user_id', $profile->user_id)
+                ->where('public_id', $photoId)->lockForUpdate()->firstOrFail();
+            $photo->delete();
+            DB::table('audit_logs')->insert([
+                'brand_id' => $actor->brand_id, 'staff_user_id' => $actor->id,
+                'subject_public_id' => $profile->public_id, 'action' => 'photo.staff-removed',
+                'created_at' => now(),
+            ]);
+
+            return $photo->path;
+        }, 3);
+        Storage::disk('local')->delete($path);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $photos = Photo::query()->where('user_id', $request->user()->id)->orderByDesc('is_primary')->oldest('id')->get();
