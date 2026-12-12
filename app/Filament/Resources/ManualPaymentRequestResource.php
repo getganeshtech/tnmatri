@@ -6,6 +6,7 @@ use App\Filament\Resources\ManualPaymentRequestResource\Pages\ListManualPaymentR
 use App\Filament\StaffUser;
 use App\Modules\Payment\ManualPaymentRequests;
 use App\Modules\Payment\Order;
+use App\Modules\Payment\Orders;
 use App\Modules\Subscription\Entitlements;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -31,7 +32,7 @@ class ManualPaymentRequestResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Offline payment requests';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Commerce';
+    protected static string|\UnitEnum|null $navigationGroup = 'Sales';
 
     public static function canViewAny(): bool
     {
@@ -40,17 +41,33 @@ class ManualPaymentRequestResource extends Resource
         return $staff instanceof StaffUser && $staff->allows('brand_admin', 'finance');
     }
 
+    public static function getNavigationBadge(): ?string
+    {
+        return static::canViewAny() ? (string) static::getEloquentQuery()->where('orders.status', 'pending')->count() : null;
+    }
+
+    public static function getNavigationBadgeColor(): string
+    {
+        return 'warning';
+    }
+
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->where('orders.brand_id', Filament::auth()->user()?->brand_id ?? 0)
-            ->whereIn('orders.method', ManualPaymentRequests::METHODS)
+            ->whereIn('orders.method', [...array_values(ManualPaymentRequests::METHODS), 'offline'])
             ->with(['user:id', 'user.profile:id,user_id,brand_id,profile_code,display_name'])
-            ->addSelect(['orders.*', 'boost_ends_at' => DB::table('boost_orders')->select('ends_at')->whereColumn('order_id', 'orders.id')]);
+            ->addSelect([
+                'orders.*',
+                'boost_starts_at' => DB::table('boost_orders')->select('starts_at')->whereColumn('order_id', 'orders.id')->limit(1),
+                'boost_ends_at' => DB::table('boost_orders')->select('ends_at')->whereColumn('order_id', 'orders.id')->limit(1),
+                'upi_app' => DB::table('payments')->select('upi_app')->whereColumn('order_id', 'orders.id')->limit(1),
+            ]);
     }
 
     public static function table(Table $table): Table
     {
         return $table->columns([
+            \Filament\Tables\Columns\TextColumn::make('serial')->label('Sl. no.')->rowIndex(),
             TextColumn::make('user.profile.profile_code')->label('Profile ID')->searchable()
                 ->url(fn (Order $record) => $record->user?->profile && ProfileDirectoryResource::canView($record->user->profile)
                     ? ProfileDirectoryResource::getUrl('view', ['record' => $record->user->profile->profile_code]) : null)
@@ -58,21 +75,37 @@ class ManualPaymentRequestResource extends Resource
             TextColumn::make('user.profile.display_name')->label('Member')->searchable(),
             TextColumn::make('kind')->label('Type')->formatStateUsing(fn (string $state) => ucfirst($state)),
             TextColumn::make('product_name')->label('Plan or package'),
+            TextColumn::make('upi_app')->label('UPI app')->formatStateUsing(fn ($state) => Orders::UPI_APPS[$state] ?? $state)->placeholder('—'),
             TextColumn::make('amount_minor')->label('Amount')->money('INR', divideBy: 100),
             TextColumn::make('status')->badge()->formatStateUsing(fn (string $state, Order $record) => match ($state) {
                 'pending' => 'Awaiting verification',
-                'paid' => $record->kind === 'membership' ? 'Verified' : ($record->boost_ends_at > now()->toDateTimeString() ? 'Active' : 'Expired'),
+                'paid' => match (true) {
+                    $record->kind !== 'boost' => 'Verified',
+                    blank($record->boost_ends_at) => 'Ready to schedule',
+                    $record->boost_ends_at <= now()->toDateTimeString() => 'Expired',
+                    $record->boost_starts_at > now()->toDateTimeString() => 'Scheduled',
+                    default => 'Active',
+                },
                 default => ucfirst($state),
-            })->color(fn (string $state) => $state === 'pending' ? 'warning' : 'success'),
-            TextColumn::make('public_id')->label('Request ID')->searchable()->copyable(),
+            })->color(fn (string $state) => match ($state) {
+                'pending' => 'warning',
+                'paid' => 'success',
+                'rejected' => 'danger',
+                default => 'gray',
+            }),
+            TextColumn::make('request_number')->label('Request ID')->state(fn (Order $record) => $record->requestNumber())
+                ->searchable(query: Order::searchRequest(...))->copyable(),
             TextColumn::make('created_at')->label('Requested')->dateTime(timezone: 'Asia/Kolkata')->sortable(),
         ])->defaultSort('created_at', 'desc')->filters([
-            SelectFilter::make('kind')->label('Type')->options(['membership' => 'Membership', 'boost' => 'Boost']),
+            SelectFilter::make('kind')->label('Type')->options(['membership' => 'Membership', 'boost' => 'Boost', 'astrology' => 'Astrology']),
         ])->recordActions([
+            OfflineOrderResource::receipt(),
+            OfflineOrderResource::decision('Verify UPI payment', 'paid', 'success'),
+            OfflineOrderResource::decision('Reject UPI payment', 'rejected', 'danger'),
             Action::make('activate')->label('Verify & activate')->color('success')
-                ->visible(fn (Order $record) => $record->status === 'pending')
+                ->visible(fn (Order $record) => $record->status === 'pending' && in_array($record->method, ManualPaymentRequests::METHODS, true))
                 ->modalDescription(fn (Order $record) => 'Confirm receipt of INR '.number_format($record->amount_minor / 100, 2).' before activating '.$record->product_name.'.'
-                    .($record->kind === 'membership' ? ' The new term starts immediately and replaces any current membership and unused credits.' : ''))
+                    .($record->kind === 'membership' ? ' The new term starts immediately. A higher-priced upgrade carries forward unused time and contact and boost credits from an active term.' : ''))
                 ->modalSubmitActionLabel('Verify and activate')
                 ->schema([
                     TextInput::make('reference')->label('Payment reference')->required()->maxLength(80),

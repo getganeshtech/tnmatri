@@ -4,6 +4,7 @@ namespace App\Modules\Authentication;
 
 use App\Models\User;
 use App\Modules\Brand\Brand;
+use App\Modules\CMS\MailChannel;
 use App\Modules\Profile\Profile;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -38,7 +39,8 @@ class AuthController
         $hasMobile = $details !== null;
         // "both" without a mobile degrades to email-only delivery.
         $channel = $method === 'email' || ! $hasMobile ? 'email' : ($method === 'both' ? 'both' : 'sms');
-        $emailUnavailable = app()->isProduction()
+        $emailChannel = $channel === 'sms' ? null : MailChannel::forCategory($brand->id, 'account');
+        $emailUnavailable = $emailChannel === null && app()->isProduction()
             && in_array(config('mail.default'), ['log', 'array', 'failover', 'roundrobin'], true);
 
         if ($channel !== 'email') {
@@ -76,8 +78,13 @@ class AuthController
         }
         try {
             if ($channel !== 'sms') {
-                Mail::raw("Your {$brand->name} registration code is {$code}. It expires in 10 minutes.",
-                    fn ($message) => $message->to($email)->subject("Your {$brand->name} registration code"));
+                $text = "Your {$brand->name} registration code is {$code}. It expires in 10 minutes.";
+                $subject = "Your {$brand->name} registration code";
+                if ($emailChannel) {
+                    $emailChannel->deliver($email, $subject, '<p>'.e($text).'</p>', $text);
+                } else {
+                    Mail::raw($text, fn ($message) => $message->to($email)->subject($subject));
+                }
             }
         } catch (\Throwable $exception) {
             if ($channel === 'email' || ! $smsDelivered) {
@@ -160,6 +167,13 @@ class AuthController
             throw ValidationException::withMessages(['code' => 'The verification code could not be used. Check it or request a new code.']);
         }
 
+        $mail = app(\App\Modules\Notification\SiteEmails::class);
+        if ($user->email_verified_at) {
+            $mail->member($user->id, 'Welcome to '.$brand->name, 'Your account is ready. Complete your profile and submit it for review.', 'Complete my profile', '/profile');
+        } else {
+            $mail->verifyAddress($user, welcome: true);
+        }
+
         return $this->token($user, 201);
     }
 
@@ -219,7 +233,7 @@ class AuthController
             password_verify($data['password'], config('matrimony.dummy_password'));
         }
 
-        if (! $authenticated || (! $user->email_verified_at && ! $user->mobile_verified_at)) {
+        if (! $authenticated || (! $user->email_verified_at && ! $user->mobile_verified_at && ! $user->staff_provisioned)) {
             throw ValidationException::withMessages(['email' => 'The email or password is incorrect.']);
         }
 

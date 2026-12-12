@@ -49,6 +49,7 @@ Route::prefix('v1')->middleware(ResolveBrand::class)->group(function () {
     Route::get('/hero-banners', [HeroBanners::class, 'index']);
     Route::get('/hero-banners/{banner}/image', [HeroBanners::class, 'image'])->whereUlid('banner');
     Route::get('/profiles/preview', [PublicPreview::class, 'preview']);
+    Route::get('/profiles/preview/{code}', [PublicPreview::class, 'detail'])->where('code', 'TN-MAT-[0-9]{8}');
     Route::get('/public-photos/{photo}', [PublicPreview::class, 'photo'])->whereUlid('photo');
     Route::post('/email-subscriptions', EmailSubscriptions::class)->middleware('throttle:30,1');
     Route::post('/event-quotes', EventQuotes::class)->middleware('throttle:30,1');
@@ -66,6 +67,7 @@ Route::prefix('v1')->middleware(ResolveBrand::class)->group(function () {
         Route::patch('/profile/me', [Onboarding::class, 'update']);
         Route::patch('/profile/me/visibility', [Onboarding::class, 'visibility']);
         Route::patch('/profile/me/search-listing', [SearchListings::class, 'update']);
+        Route::patch('/profile/me/public-details', [SearchListings::class, 'updatePublicDetails']);
         Route::patch('/profile/me/preferences', [Onboarding::class, 'preferences']);
         Route::patch('/profile/me/biodata', [Onboarding::class, 'biodata']);
         Route::patch('/profile/me/porutham', [Onboarding::class, 'porutham']);
@@ -90,9 +92,10 @@ Route::prefix('v1')->middleware(ResolveBrand::class)->group(function () {
         Route::post('/profile/me/deactivate', [Privacy::class, 'deactivate']);
         Route::post('/profile/me/resume', [Privacy::class, 'resume']);
         Route::get('/photos', [Photos::class, 'index']);
-        Route::post('/photos', [Photos::class, 'upload'])->middleware('throttle:10,1');
+        Route::post('/photos', [Photos::class, 'upload'])->middleware('throttle:10,1,member-photo-upload:');
         Route::get('/photos/{photo}', [Photos::class, 'show']);
         Route::delete('/photos/{photo}', [Photos::class, 'remove']);
+        Route::post('/photos/{photo}/primary', [Photos::class, 'primary'])->whereUlid('photo');
         Route::get('/interests', [Interests::class, 'index']);
         Route::post('/interests', [Interests::class, 'send']);
         Route::patch('/interests/{interest}', [Interests::class, 'decide']);
@@ -106,6 +109,7 @@ Route::prefix('v1')->middleware(ResolveBrand::class)->group(function () {
         Route::get('/orders', [Orders::class, 'index']);
         Route::post('/orders/offline', [Orders::class, 'offline']);
         Route::middleware('throttle:10,1,manual-payment:')->group(function () {
+            Route::post('/orders/upi', [Orders::class, 'upi']);
             Route::post('/orders/manual-boost', [ManualPaymentRequests::class, 'boost']);
             Route::post('/orders/manual-membership', [ManualPaymentRequests::class, 'membership']);
         });
@@ -117,6 +121,7 @@ Route::prefix('v1')->middleware(ResolveBrand::class)->group(function () {
         Route::post('/boosts/{boost}/schedule', [Boosts::class, 'schedule']);
         Route::get('/support/tickets', [Tickets::class, 'index']);
         Route::post('/support/tickets', [Tickets::class, 'create'])->middleware('throttle:10,1');
+        Route::post('/support/tickets/{ticket}/replies', [Tickets::class, 'reply'])->whereUlid('ticket')->middleware('throttle:10,1');
         Route::get('/notifications', [Inbox::class, 'index']);
         Route::post('/notifications/read-all', [Inbox::class, 'readAll']);
         Route::get('/assisted', [AssistedMatches::class, 'show']);

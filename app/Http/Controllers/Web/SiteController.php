@@ -2,29 +2,41 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Services\Web\CityMap;
 use App\Services\Web\InternalApi;
-use Illuminate\Support\Facades\Cache;
+use Dompdf\Dompdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 
 class SiteController
 {
+    public function confirmLogout(Request $request)
+    {
+        return $request->session()->has('matrimony.member_token')
+            ? response()->view('web.sign-out')->header('Cache-Control', 'private, no-store')
+            : redirect('/');
+    }
+
     public function home(InternalApi $api)
     {
-        $homeData = Cache::remember('web.home.'.config('matrimony.brand'), now()->addSeconds(45), function () use ($api): array {
+        $fetch = function () use ($api): array {
             $banners = $api->get('hero-banners');
-            $profiles = $api->get('profiles/preview');
+            $profiles = $api->get('profiles/preview', ['include_cities' => 1]);
 
             return [
                 'banners' => $banners,
                 'profiles' => $profiles,
             ];
-        });
+        };
+        $homeData = session('matrimony.member_token') ? $fetch() : Cache::remember('web.home.cities.'.config('matrimony.brand'), now()->addSeconds(45), $fetch);
         $banners = $homeData['banners'];
         $profiles = $homeData['profiles'];
 
         return view('web.home', [
             'banners' => $this->records($banners['data'] ?? []),
             'profiles' => $profiles['data']['data'] ?? [],
+            'cities' => CityMap::entries($profiles['data']['cities'] ?? []),
             'apiErrors' => $this->errors([$banners, $profiles]),
         ]);
     }
@@ -50,9 +62,70 @@ class SiteController
         return response($response->getContent(), $response->getStatusCode(), $response->headers->all());
     }
 
+    public function printProfile(Request $request, string $item, InternalApi $api)
+    {
+        if (! $request->session()->has('matrimony.member_token')) {
+            return redirect('/login?next='.urlencode($request->getRequestUri()));
+        }
+        $result = $api->get('profiles/'.$item);
+        if ($result['status'] === 401) {
+            $request->session()->forget('matrimony.member_token');
+
+            return redirect('/login?next='.urlencode($request->getRequestUri()));
+        }
+        abort_unless($result['ok'], in_array($result['status'], [403, 404, 429], true) ? $result['status'] : 503);
+
+        $profile = $result['data'];
+        $portrait = null;
+        $photoPageWidth = null;
+        if (! empty($profile['photo'])) {
+            $photo = $api->response('GET', 'photos/'.$profile['photo']);
+            if ($photo->isSuccessful() && $photo->headers->get('Content-Type') === 'image/jpeg') {
+                $bytes = $photo->getContent();
+                $portrait = 'data:image/jpeg;base64,'.base64_encode($bytes);
+                if ($dimensions = @getimagesizefromstring($bytes)) {
+                    $photoPageWidth = round(min(182, 248 * $dimensions[0] / $dimensions[1]), 2);
+                }
+            }
+        }
+        $language = $request->query('lang') === 'ta' ? 'ta' : 'en';
+        $translations = $language === 'ta' ? array_replace(
+            array_change_key_case(File::json(public_path('js/site-ta.json'))),
+            array_change_key_case(require resource_path('print-profile-ta.php'))
+        ) : [];
+        $browserOnly = $language === 'ta' || preg_match('/[\x{0900}-\x{0DFF}]/u', json_encode(
+            [$profile['name'] ?? '', $profile['detail'] ?? []], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+        )) === 1;
+        $download = $request->boolean('download') && ! $browserOnly;
+        $html = view('web.member-profile-print', compact(
+            'profile', 'portrait', 'photoPageWidth', 'download', 'browserOnly', 'language', 'translations'
+        ))->render();
+        if (! $download) {
+            return response($html)->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+        }
+
+        $pdf = new Dompdf(['isRemoteEnabled' => false, 'allowedProtocols' => ['data://' => []], 'defaultMediaType' => 'print']);
+        $pdf->setPaper('A4');
+        $pdf->loadHtml($html, 'UTF-8');
+        $pdf->render();
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.($profile['profile_code'] ?? $item).'-Profile-A4.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     public function page(Request $request, InternalApi $api)
     {
         $page = (string) $request->route('page');
+        if ($page === 'public-profile') {
+            $result = $api->get('profiles/preview/'.$request->route('item'));
+            abort_unless($result['ok'], $result['status'] === 404 ? 404 : 503);
+
+            return response()->view('web.public-profile', ['details' => $result['data']])
+                ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex');
+        }
         $titles = [
             'login' => 'Sign in',
             'register' => 'Create your profile',
@@ -108,6 +181,10 @@ class SiteController
         }
 
         if (in_array($page, $memberPages, true) && ! session('matrimony.member_token')) {
+            if ($page === 'support') {
+                return redirect()->route('support.guest', $request->query('channel') === 'phone' ? ['channel' => 'phone'] : []);
+            }
+
             return redirect('/login?next='.urlencode($request->getRequestUri()));
         }
 
@@ -143,9 +220,7 @@ class SiteController
             'itemId' => $request->route('item'),
             'profile' => $apiData['profile'] ?? [],
             'records' => array_map(fn ($payload) => $this->records($payload), $apiData),
-            'cityName' => $request->route('city')
-                ? ucwords(str_replace('-', ' ', $request->route('city')))
-                : null,
+            'cityName' => $page === 'city' ? $this->cityName($request) : null,
             'isMember' => in_array($page, $memberPages, true),
             'formFields' => $page === 'profile'
                 ? $this->profileFields($this->profileStep($apiData['profile'] ?? [], $request))
@@ -154,8 +229,24 @@ class SiteController
         ]);
     }
 
+    private function cityName(Request $request): string
+    {
+        $city = $request->route('city');
+        if ($city === 'by-city') {
+            $name = $request->query('name');
+            abort_unless(is_string($name) && filled($name) && mb_strlen($name) <= 80, 404);
+
+            return $name;
+        }
+
+        return ucwords(str_replace('-', ' ', $city));
+    }
+
     private function profileStep(array $profile, Request $request): int
     {
+        if (($profile['status'] ?? null) === 'approved' && $request->boolean('edit')) {
+            return max(1, min(5, (int) $request->query('step', 1)));
+        }
         $next = max(1, min(8, (int) ($profile['next_step'] ?? 1)));
         $requested = (int) $request->query('step', $next);
 
@@ -175,9 +266,11 @@ class SiteController
                 'matches' => ['GET', 'matches/daily', []],
                 'orders' => ['GET', 'orders', []],
                 'notifications' => ['GET', 'notifications', []],
+                'visitors' => ['GET', 'profile/me/visitors', ['summary' => 1]],
+                'interests' => ['GET', 'interests', ['summary' => 1]],
             ],
             'discover' => [
-                'results' => ['GET', 'profiles/search', $filters],
+                'results' => ['GET', 'profiles/search', $filters + ['include_own_profile' => 1]],
                 'saved_searches' => ['GET', 'saved-searches', []],
             ],
             'matches' => ['results' => ['GET', 'matches', $request->only(['mode'])]],
@@ -217,7 +310,7 @@ class SiteController
             'listing' => [
                 'listing' => ['GET', 'search-listings/'.$request->route('item'), []],
             ],
-            'city' => ['profiles' => ['GET', 'profiles/preview', ['city' => ucwords(str_replace('-', ' ', $request->route('city')))]]],
+            'city' => ['profiles' => ['GET', 'profiles/preview', ['city' => $this->cityName($request)]]],
             default => [],
         };
     }
@@ -226,36 +319,12 @@ class SiteController
     {
         $cities = ['Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem', 'Tirunelveli', 'Kanchipuram', 'Tiruvannamalai', 'Villupuram', 'Chengalpattu', 'Thiruvallur', 'Bengaluru', 'Delhi', 'Erode', 'Hosur', 'Hyderabad', 'Karur', 'Kochi', 'Mumbai', 'Nagercoil', 'Puducherry', 'Thanjavur', 'Thoothukudi', 'Tiruppur', 'Vellore'];
         $languages = ['Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Urdu', 'Hindi', 'English', 'Bengali', 'Gujarati', 'Marathi', 'Punjabi', 'Sourashtra', 'Tulu'];
-        $communities = [
-            'agamudiyar' => 'Agamudayar',
-            'brahmin' => 'Brahmin',
-            'chettiar' => 'Chettiar',
-            'devanga' => 'Devanga',
-            'gounder' => 'Gounder',
-            'isai_vellalar' => 'Isai Vellalar',
-            'kallar' => 'Kallar',
-            'konar' => 'Konar / Yadava',
-            'kongu_vellalar' => 'Kongu Vellalar',
-            'mudaliar' => 'Mudaliar',
-            'naidu' => 'Naidu',
-            'nadar' => 'Nadar',
-            'paraiyar' => 'Paraiyar',
-            'pillai' => 'Pillai',
-            'reddiar' => 'Reddiar',
-            'sc' => 'Scheduled Caste',
-            'st' => 'Scheduled Tribe',
-            'thevar' => 'Thevar / Maravar',
-            'vanniyar' => 'Vanniyar',
-            'vishwakarma' => 'Vishwakarma',
-            'vellalar' => 'Vellalar',
-            'other' => 'Other',
-            'prefer_not_to_say' => 'Prefer not to say',
-        ];
+        $communities = \App\Modules\Profile\PublicPreview::COMMUNITY_OPTIONS;
         $education = ['Secondary school', 'Higher secondary school', 'Diploma', 'B.A.', 'B.Com.', 'B.Sc.', 'B.E.', 'B.Tech.', 'BBA', 'BCA', 'Bachelor’s degree', 'M.A.', 'M.Com.', 'M.Sc.', 'M.E.', 'M.Tech.', 'MBA', 'MCA', 'Master’s degree', 'PhD / Doctorate'];
         $occupations = ['Business owner', 'Doctor', 'Engineer', 'Govt/Central Govt Staff', 'IT professional', 'Lawyer', 'Nurse', 'Self-employed', 'Software Engineer', 'Student', 'Teacher', 'Homemaker', 'Retired', 'Not currently working'];
         $ages = array_combine(range(config('matrimony.minimum_age'), 80), range(config('matrimony.minimum_age'), 80));
         $siblings = ['none' => 'None', 'one_elder' => '1 elder', 'one_younger' => '1 younger', 'two' => '2', 'three' => '3', 'four_plus' => '4 or more'];
-        $familyOptions = ['close_knit' => 'Close-knit family', 'traditional' => 'Traditional family', 'modern' => 'Modern family', 'well_educated' => 'Well-educated family', 'professionals' => 'Professional family', 'business_family' => 'Business family', 'middle_class' => 'Middle-class family', 'upper_middle_class' => 'Upper-middle-class family', 'other' => 'Other'];
+        $familyOptions = \App\Modules\Profile\PublicPreview::FAMILY_OPTIONS;
         $lifestyleOptions = ['simple' => 'Simple and traditional', 'modern' => 'Modern and progressive', 'balanced' => 'Balanced lifestyle', 'family_oriented' => 'Family-oriented', 'career_focused' => 'Career-focused', 'spiritual' => 'Spiritual', 'fitness' => 'Health and fitness conscious', 'travel' => 'Enjoys travel', 'other' => 'Other'];
         $interestOptions = ['reading' => 'Reading', 'music' => 'Music', 'movies' => 'Movies', 'cooking' => 'Cooking', 'travel' => 'Travel', 'sports' => 'Sports', 'fitness' => 'Fitness', 'photography' => 'Photography', 'arts' => 'Arts and crafts', 'volunteering' => 'Volunteering', 'nature' => 'Nature', 'other' => 'Other'];
         $choice = fn (array $items) => array_combine($items, $items);
@@ -270,6 +339,7 @@ class SiteController
                 ['name' => 'mother_tongue', 'label' => 'Mother tongue', 'type' => 'select', 'options' => $choice($languages)],
                 ['name' => 'religion', 'label' => 'Religion', 'type' => 'select', 'options' => $choice(['Hindu', 'Muslim', 'Christian', 'Sikh', 'Buddhist', 'Jain', 'No religion'])],
                 ['name' => 'community', 'label' => 'Community', 'type' => 'select', 'options' => $communities],
+                ['name' => 'sub_community', 'label' => 'Sub Community', 'type' => 'text'],
             ],
             3 => [
                 ['name' => 'city', 'label' => 'City', 'type' => 'select', 'required' => true, 'options' => $choice($cities)],
@@ -292,6 +362,9 @@ class SiteController
             5 => [
                 ['name' => 'birth_time', 'label' => 'Time of birth', 'type' => 'time'],
                 ['name' => 'birth_city', 'label' => 'City of birth', 'type' => 'select', 'options' => $choice([...$cities, 'Other'])],
+                ['name' => 'nakshatra', 'label' => 'Star (Nakshatra)', 'type' => 'select', 'options' => \App\Modules\Matchmaking\BirthOptions::STARS],
+                ['name' => 'rasi', 'label' => 'Rasi', 'type' => 'select', 'options' => \App\Modules\Matchmaking\BirthOptions::RASIS],
+                ['name' => 'nakshatra_pada', 'label' => 'Padham', 'type' => 'select', 'options' => \App\Modules\Matchmaking\BirthOptions::PADAMS],
             ],
             6 => [
                 ['name' => 'discoverable', 'label' => 'Profile visibility', 'type' => 'select', 'required' => true, 'options' => ['0' => 'Keep my profile hidden', '1' => 'Show my profile to approved members']],

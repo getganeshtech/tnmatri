@@ -20,6 +20,14 @@ class Interests
     public function index(Request $request, ProfileDiscovery $discovery): JsonResponse
     {
         $user = $request->user();
+        if ($request->boolean('summary')) {
+            $total = $user->profile?->status === 'approved'
+                ? $this->visible($user, $discovery)->where('interests.recipient_id', $user->id)
+                    ->whereIn('interests.status', ['pending', 'accepted'])->count()
+                : 0;
+
+            return response()->json(['total' => $total])->header('Cache-Control', 'no-store');
+        }
         abort_unless($user->profile?->status === 'approved', 403);
         $interests = $this->visible($user, $discovery)
             ->leftJoin('conversations', 'conversations.interest_id', '=', 'interests.id')

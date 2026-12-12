@@ -21,7 +21,8 @@ class TicketResource extends Resource
 
     protected static ?string $model = Ticket::class;
 
-    protected static ?string $navigationLabel = 'Support tickets';
+    protected static ?string $navigationLabel = 'Support conversations';
+    protected static ?string $modelLabel = 'Support ticket';
 
     public static function canViewAny(): bool
     {
@@ -32,24 +33,38 @@ class TicketResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('brand_id', Filament::auth()->user()?->brand_id ?? 0)->where('status', 'open');
+        return parent::getEloquentQuery()->where('brand_id', Filament::auth()->user()?->brand_id ?? 0);
     }
 
     public static function table(Table $table): Table
     {
         return $table->columns([
+            \Filament\Tables\Columns\TextColumn::make('serial')->label('Sl. no.')->rowIndex(),
             TextColumn::make('public_id')->label('Ticket')->searchable(),
-            TextColumn::make('topic'),
+            TextColumn::make('topic')->formatStateUsing(fn (string $state) => ucfirst($state)),
+            TextColumn::make('channel')->label('Channel')->badge()
+                ->state(fn (Ticket $record) => $record->user_id === null ? 'Guest' : 'Member')
+                ->color(fn (string $state) => $state === 'Guest' ? 'warning' : 'info'),
             TextColumn::make('subject')->wrap(),
-            TextColumn::make('created_at')->dateTime(),
-        ])->defaultSort('created_at')->recordActions([
-            Action::make('reply')->label('Read and reply')->modalDescription(fn (Ticket $record) => $record->body)
+            TextColumn::make('status')->badge()->formatStateUsing(fn (string $state) => Ticket::STATUSES[$state] ?? ucfirst($state))
+                ->color(fn (string $state) => match ($state) { 'open' => 'warning', 'answered' => 'info', default => 'gray' }),
+            TextColumn::make('updated_at')->label('Last activity')->dateTime(timezone: 'Asia/Kolkata')->sortable(),
+        ])->defaultSort('updated_at', 'desc')->poll('15s')->filters([
+            \Filament\Tables\Filters\SelectFilter::make('topic')->options(['account' => 'Account', 'billing' => 'Billing', 'safety' => 'Safety', 'general' => 'General']),
+        ])->recordActions([
+            Action::make('read')->label('View conversation')->modalContent(fn (Ticket $record) => view('filament.services.ticket-thread', ['ticket' => $record->load('messages')]))->modalSubmitAction(false),
+            Action::make('reply')->label('Reply')->visible(fn (Ticket $record) => $record->status !== 'closed')
+                ->modalContent(fn (Ticket $record) => view('filament.services.ticket-thread', ['ticket' => $record->load('messages')]))
                 ->schema([Textarea::make('reply')->required()->maxLength(3000)])
                 ->action(function (Ticket $record, array $data): void {
                     app(CaseReview::class)->reply(Filament::auth()->user(), $record->id, $data['reply']);
                     Notification::make()->title('Reply saved')->success()->send();
                 }),
-        ])->emptyStateHeading('No open tickets');
+            Action::make('close')->label('Close')->color('gray')->requiresConfirmation()->visible(fn (Ticket $record) => $record->status !== 'closed')
+                ->action(fn (Ticket $record) => app(CaseReview::class)->setTicketStatus(Filament::auth()->user(), $record->id, 'closed')),
+            Action::make('reopen')->label('Reopen')->requiresConfirmation()->visible(fn (Ticket $record) => $record->status === 'closed')
+                ->action(fn (Ticket $record) => app(CaseReview::class)->setTicketStatus(Filament::auth()->user(), $record->id, 'open')),
+        ])->emptyStateHeading('No tickets in this queue');
     }
 
     public static function getPages(): array

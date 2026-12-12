@@ -8,6 +8,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Order extends Model
 {
+    public function requestNumber(): string
+    {
+        return sprintf('TN-REQ-%08d', $this->getKey());
+    }
+
+    public static function searchRequest(\Illuminate\Database\Eloquent\Builder $query, string $search): void
+    {
+        if (preg_match('/\A(?:TN-REQ-)?([0-9]{8})\z/i', trim($search), $match)) {
+            $query->whereKey((int) $match[1]);
+        } else {
+            $query->where('orders.public_id', $search);
+        }
+    }
     protected $fillable = [
         'public_id', 'brand_id', 'user_id', 'client_id', 'kind', 'product_slug', 'product_version', 'product_name',
         'amount_minor', 'currency', 'duration_hours', 'contact_credits', 'boost_credits', 'method', 'status', 'paid_at',

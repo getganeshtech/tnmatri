@@ -35,9 +35,9 @@ class ManualPaymentRequests
     private function store(Request $request, OrderCatalog $catalog, string $kind): JsonResponse
     {
         $data = $request->validate(['product' => ['required', 'string', 'max:40']]);
-        $product = $catalog->snapshot($kind, $data['product']);
-        $method = self::METHODS[$kind];
         $user = $request->user();
+        $product = $catalog->snapshot($kind, $data['product'], $user->brand_id);
+        $method = self::METHODS[$kind];
         [$order, $created] = DB::transaction(function () use ($product, $method, $user): array {
             $member = User::query()->lockForUpdate()->findOrFail($user->id);
             abort_unless($member->profile?->status === 'approved', 403, 'An approved profile is required.');

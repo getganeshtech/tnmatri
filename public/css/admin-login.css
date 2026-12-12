@@ -1,0 +1,89 @@
+.fi-simple-layout:has(.staff-login-brand) {
+    background: radial-gradient(ellipse at top left, #efdee6, #faf4ed 58%, #f1e4e7);
+}
+.fi-simple-main:has(.staff-login-brand) {
+    width: min(calc(100% - 1.5rem), 61rem);
+    max-width: none;
+    padding: 0;
+    border-radius: 1.5rem;
+    background: #fffdfc;
+    box-shadow: 0 1.7rem 5rem #421e342b;
+}
+.staff-login {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 0;
+    border-radius: inherit;
+}
+.staff-login-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 33rem;
+    padding: 1.75rem;
+    border-radius: 1.5rem 0 0 1.5rem;
+    background: linear-gradient(165deg, #2c142384, transparent 42%, #2c1423e8), url('../matrimony-courtyard.webp') 86% center / cover;
+    background-color: #471b34;
+}
+.staff-login-logo {
+    display: inline-flex;
+    max-width: 100%;
+    padding: .45rem .75rem;
+    border-radius: .75rem;
+    background: #fff8f1;
+}
+.staff-login-logo img { display: block; width: clamp(9rem, 22vw, 13.75rem); height: auto; }
+.staff-login-back { color: #fff7f1; font-size: .875rem; font-weight: 650; text-underline-offset: .22em; }
+.staff-login-back:hover { text-decoration: underline; }
+.staff-login > .fi-simple-page {
+    align-self: center;
+    min-width: 0;
+    padding: clamp(1.5rem, 5vw, 3.8rem);
+}
+.staff-login .fi-simple-page-content .fi-simple-header { text-align: start; }
+.staff-login .fi-simple-page-content .fi-simple-header .fi-logo { margin-inline: 0; color: #78284c; font-size: .9rem; }
+.staff-login .fi-simple-page-content .fi-simple-header-heading { color: #321728; font-size: clamp(1.65rem, 3vw, 2.3rem); }
+.staff-login .fi-simple-page-content .fi-input-wrp { min-height: 2.8rem; border-radius: .65rem; }
+.staff-login .fi-simple-page-content button[type='submit'] { min-height: 2.8rem; border-radius: .65rem; background: #682443; color: #fff; }
+.staff-login .fi-simple-page-content button[type='submit']:hover { background: #502039; }
+.staff-login-verification .fi-simple-header-subheading { color: #644e5c; }
+.staff-login-verification .fi-one-time-code-input-ctn {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: clamp(.25rem, 1.1vw, .65rem);
+    width: 100%;
+    max-width: 24rem;
+}
+.staff-login-verification .fi-one-time-code-input-digit {
+    width: 100%;
+    min-width: 0;
+    height: clamp(2.5rem, 9vw, 3.15rem);
+    border-color: #dbc2d0;
+    background: #fcf4f7;
+}
+.staff-login-verification .fi-one-time-code-input-digit:focus {
+    border-color: #78284c;
+    box-shadow: 0 0 0 2px #78284c;
+}
+.dark .fi-simple-layout:has(.staff-login-brand) { background: radial-gradient(ellipse at top left, #492138, #1f1520 65%); }
+.dark .fi-simple-main:has(.staff-login-brand) { background: #2b202b; }
+.dark .staff-login .fi-simple-page-content .fi-simple-header .fi-logo { color: #f1accd; }
+.dark .staff-login .fi-simple-page-content .fi-simple-header-heading { color: #fff0f5; }
+.dark .staff-login-verification .fi-simple-header-subheading { color: #dec7d5; }
+.dark .staff-login-verification .fi-one-time-code-input-digit { border-color: #896479; background: #392a38; }
+.dark .staff-login-verification .fi-one-time-code-input-digit:focus { box-shadow: 0 0 0 2px #f1accd; }
+
+@media (max-width: 700px) {
+    .fi-simple-main:has(.staff-login-brand) { max-width: 29rem; }
+    .staff-login { grid-template-columns: minmax(0, 1fr); }
+    .staff-login-brand {
+        flex-flow: row wrap;
+        align-items: flex-end;
+        min-height: 9rem;
+        padding: 1rem;
+        border-radius: 1.5rem 1.5rem 0 0;
+        background-position: center 42%;
+    }
+}

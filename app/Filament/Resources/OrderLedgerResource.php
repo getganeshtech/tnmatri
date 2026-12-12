@@ -8,6 +8,7 @@ use App\Modules\Payment\Order;
 use Filament\Facades\Filament;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\RecordActionsPosition;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +26,7 @@ class OrderLedgerResource extends Resource
 
     protected static int $globalSearchResultsLimit = 8;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Commerce';
+    protected static string|\UnitEnum|null $navigationGroup = 'Sales';
 
     protected static ?int $navigationSort = 1;
 
@@ -53,13 +54,19 @@ class OrderLedgerResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
-            TextColumn::make('public_id')->label('Order ID')->searchable()->copyable(),
+        return $table->striped()->columns([
+            TextColumn::make('serial')->label('Sl. no.')->rowIndex(),
+            TextColumn::make('request_number')->label('Request ID')->state(fn (Order $record) => $record->requestNumber())
+                ->searchable(query: Order::searchRequest(...))->copyable(),
+            TextColumn::make('public_id')->label('Order ID')->searchable()->copyable()->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('product_name')->label('Product')->searchable(),
             TextColumn::make('method')->badge()->formatStateUsing(fn (string $state) => match ($state) {
                 'cashfree' => 'Cashfree', 'manual_boost' => 'Manual boost', 'manual_membership' => 'Manual membership', default => ucfirst($state),
             }),
-            TextColumn::make('status')->badge()->formatStateUsing(fn (string $state) => ucfirst($state))
+            TextColumn::make('status')->badge()->formatStateUsing(fn (string $state, Order $record) => match (true) {
+                $state === 'pending' && $record->method === 'offline' => 'Awaiting verification',
+                default => ucfirst($state),
+            })
                 ->color(fn (string $state) => match ($state) {
                     'paid' => 'success', 'pending' => 'warning', 'rejected' => 'danger', default => 'gray',
                 }),
@@ -67,10 +74,17 @@ class OrderLedgerResource extends Resource
             TextColumn::make('created_at')->label('Ordered')->dateTime(timezone: 'Asia/Kolkata')->sortable(),
             TextColumn::make('paid_at')->label('Verified at')->dateTime(timezone: 'Asia/Kolkata')->sortable()->placeholder('—'),
         ])->defaultSort('created_at', 'desc')->filters([
-            SelectFilter::make('kind')->label('Product type')->options(['membership' => 'Membership', 'boost' => 'Boost']),
+            SelectFilter::make('kind')->label('Product type')->options(['membership' => 'Membership', 'boost' => 'Boost', 'astrology' => 'Astrology']),
             SelectFilter::make('method')->options(['offline' => 'Offline', 'manual_boost' => 'Manual boost', 'manual_membership' => 'Manual membership', 'cashfree' => 'Cashfree']),
             SelectFilter::make('status')->options(['paid' => 'Paid', 'pending' => 'Pending', 'rejected' => 'Rejected', 'expired' => 'Expired']),
-        ])->emptyStateHeading('No orders match these filters');
+        ])->recordActions([
+            OfflineOrderResource::decision('Verify & activate', 'paid', 'success')->button(),
+            OfflineOrderResource::receipt(),
+            OfflineOrderResource::decision('Reject', 'rejected', 'danger'),
+            \Filament\Actions\Action::make('review-manual')->label('Review manual request')->button()
+                ->visible(fn (Order $record) => $record->status === 'pending' && in_array($record->method, \App\Modules\Payment\ManualPaymentRequests::METHODS, true))
+                ->url(fn (Order $record) => ManualPaymentRequestResource::getUrl('index', ['tableSearch' => $record->requestNumber()])),
+        ], RecordActionsPosition::AfterCells)->recordActionsColumnLabel('Actions')->emptyStateHeading('No orders match these filters');
     }
 
     public static function getPages(): array

@@ -22,6 +22,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => '/admin/login');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpException $exception, Request $request) {
+            if ($exception->getStatusCode() === 419 && $request->isMethod('POST') && $request->is('actions/logout')) {
+                return redirect($request->session()->has('matrimony.member_token') ? '/sign-out' : '/', 303);
+            }
+        });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request, Throwable $exception) => $request->is('api/*') || $request->expectsJson()
         );

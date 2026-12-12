@@ -12,6 +12,7 @@ use App\Filament\StaffUser;
 use App\Models\User;
 use App\Modules\Authentication\RegistrationCode;
 use App\Modules\Brand\Brand;
+use App\Modules\CMS\MailChannel;
 use App\Modules\Profile\Moderation;
 use App\Modules\Profile\Photo;
 use App\Modules\Profile\Profile;
@@ -64,6 +65,30 @@ class MemberFoundationTest extends TestCase
             ->assertOk()->assertJsonStructure(['token']);
         $this->postJson('/api/v1/auth/login', ['email' => $email, 'password' => self::PASSWORD], $this->brand('indianmatrimony'))
             ->assertUnprocessable();
+    }
+
+    public function test_registration_sends_otp_through_the_account_email_channel(): void
+    {
+        $this->seed();
+        $brand = Brand::where('slug', 'tamizhan')->sole();
+        MailChannel::create([
+            'brand_id' => $brand->id, 'name' => 'Account email', 'transport' => 'resend', 'category' => 'account',
+            'from_address' => 'account@example.test', 'credentials' => ['secret' => 'synthetic-token'], 'enabled' => true,
+        ]);
+        $this->app['env'] = 'production';
+        config(['mail.default' => 'log']);
+        Http::preventStrayRequests();
+        Http::fake(['https://api.resend.com/emails' => Http::response(['id' => 'test-delivery'])]);
+
+        $email = 'otp-channel@example.test';
+        $challenge = $this->postJson('/api/v1/auth/register', ['email' => $email], $this->brand())
+            ->assertAccepted()->assertJsonPath('channel', 'email')->json('challenge_id');
+
+        [$request] = Http::recorded()->sole();
+        $this->assertSame('account@example.test', $request['from']);
+        $this->assertSame([$email], $request['to']);
+        $this->assertSame(1, preg_match('/\b[0-9]{6}\b/', $request['text'], $matches));
+        $this->assertSame(RegistrationCode::digest($challenge, $matches[0]), RegistrationCode::findOrFail($challenge)->digest);
     }
 
     public function test_registration_uses_sms_only_and_saves_verified_mobile_privately(): void
@@ -372,11 +397,13 @@ class MemberFoundationTest extends TestCase
         $this->asToken('GET', $history, $ownerToken)->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.profile.id', $visitorProfile->public_id);
         $this->assertDatabaseCount('profile_views', 1);
+        $this->asToken('GET', $history.'?summary=1', $ownerToken)->assertExactJson(['total' => 1]);
 
         $visitorProfile->update(['discoverable' => false]);
         $this->asToken('GET', $history, $ownerToken)->assertOk()->assertJsonCount(0, 'data');
         $visitorProfile->update(['discoverable' => true]);
         DB::table('profile_views')->update(['visited_at' => now()->subDays(31)]);
+        $this->asToken('GET', $history.'?summary=1', $ownerToken)->assertExactJson(['total' => 0]);
         $this->asToken('GET', $history, $ownerToken)->assertOk()->assertJsonCount(0, 'data');
         $this->asToken('POST', $visit, $visitorToken)->assertNoContent();
         $this->asToken('POST', '/api/v1/profiles/'.$visitorProfile->public_id.'/block', $ownerToken)->assertNoContent();
@@ -410,6 +437,40 @@ class MemberFoundationTest extends TestCase
         $this->asToken('PATCH', '/api/v1/profile/me/visibility', $token, ['discoverable' => false])->assertOk();
         $this->getJson($listing, $this->brand())->assertNotFound();
         $this->getJson('/api/v1/search-listings', $this->brand())->assertExactJson(['profiles' => []]);
+    }
+
+    public function test_public_profile_shows_only_shared_details_and_respects_visibility(): void
+    {
+        $this->seed();
+        $member = $this->member('preview-private@example.test');
+        $profile = $this->profile($member, [
+            'display_name' => 'Sample Preview', 'gender' => 'man', 'education' => 'B.Sc.',
+            'occupation' => 'Engineer',
+            'answers' => [2 => ['community' => 'agamudiyar'], 4 => ['family_summary' => 'close_knit, Private family address'], 5 => ['nakshatra' => 0, 'rasi' => 0]],
+        ]);
+        $token = $member->createToken('member', ['member'])->plainTextToken;
+        $page = '/profile-preview/'.$profile->profile_code;
+        $api = '/api/v1/profiles/preview/'.$profile->profile_code;
+
+        $this->get('/')->assertOk()->assertSee($page);
+        $this->get('/matrimony/chennai')->assertOk()->assertSee($page);
+        $this->getJson($api, $this->brand())->assertExactJson([
+            'name' => 'Sample Preview', 'profile_code' => $profile->profile_code, 'photo' => null,
+            'education' => 'B.Sc.', 'occupation' => 'Engineer', 'gender' => 'Man',
+        ]);
+        $this->from('/profile/privacy')->withSession(['matrimony.member_token' => $token])
+            ->post('/actions/public-details', ['enabled' => '1'])->assertRedirect('/profile/privacy');
+        $this->flushSession();
+        $this->get($page)->assertOk()->assertHeader('X-Robots-Tag', 'noindex')->assertSee('Aswini')->assertSee('Mesham')
+            ->assertSee('Close-knit family')->assertDontSee('Agamudayar')->assertDontSee('Private family address')->assertDontSee($member->email);
+        $this->asToken('PATCH', '/api/v1/profile/me/public-details', $token, ['enabled' => true, 'share_community' => true])->assertOk();
+        $this->get($page)->assertOk()->assertSee('Agamudayar');
+        $this->getJson($api, $this->brand('indianmatrimony'))->assertNotFound();
+        $this->asToken('GET', $api, $token)->assertNotFound();
+        $this->asToken('PATCH', '/api/v1/profile/me/visibility', $token, ['discoverable' => false])->assertOk();
+        $this->get($page)->assertNotFound();
+        $this->assertFalse($profile->fresh()->public_details_enabled);
+        $this->assertFalse($profile->fresh()->public_community_enabled);
     }
 
     public function test_porutham_uses_only_opted_in_visible_profiles_and_shows_ten_checks_in_admin(): void
@@ -460,6 +521,24 @@ class MemberFoundationTest extends TestCase
         $member = $this->member('empty-biodata@example.test');
         $token = $member->createToken('member', ['member'])->plainTextToken;
         $this->asToken('GET', '/api/v1/profile/me/biodata.pdf', $token)->assertNotFound();
+    }
+
+    public function test_member_can_download_biodata_with_saved_birth_details(): void
+    {
+        $this->seed();
+        $member = $this->member('download-biodata@example.test');
+        $profile = $this->profile($member, ['answers' => [
+            2 => ['sub_community' => 'Sample Sub Community'],
+            5 => ['nakshatra' => 0, 'rasi' => 0, 'nakshatra_pada' => 1],
+        ]]);
+        $details = app(\App\Modules\Profile\Biodata::class)->details($profile)['personal'];
+        $this->assertSame(['Sample Sub Community', 'Aswini', 'Mesham', '1st padham'], [
+            $details['Sub Community'], $details['Star (Nakshatra)'], $details['Rasi'], $details['Padham'],
+        ]);
+        $token = $member->createToken('member', ['member'])->plainTextToken;
+        $response = $this->asToken('GET', '/api/v1/profile/me/biodata.pdf', $token)
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
     }
 
     public function test_members_can_save_biodata_during_onboarding_and_update_it_after_approval(): void

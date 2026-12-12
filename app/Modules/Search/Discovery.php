@@ -4,6 +4,7 @@ namespace App\Modules\Search;
 
 use App\Modules\Boost\Placement;
 use App\Modules\Profile\MemberPair;
+use App\Modules\Profile\Photo;
 use App\Modules\Profile\Profile;
 use App\Modules\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +27,8 @@ class Discovery
         return response()->json([
             'data' => $profiles->getCollection()->map($discovery->card(...))->values(),
             'next_cursor' => $profiles->nextCursor()?->encode(),
-        ] + ($featured ? ['featured' => $featured] : []))->header('Cache-Control', 'no-store');
+        ] + ($featured ? ['featured' => $featured] : []) + ($request->boolean('include_own_profile') && empty($filters['cursor'])
+            ? ['own_profile' => $discovery->card($user->profile->loadMissing('previewPhoto'))] : []))->header('Cache-Control', 'no-store');
     }
 
     public function show(Request $request, string $profile, ProfileDiscovery $discovery, Entitlements $entitlements): JsonResponse
@@ -34,6 +36,9 @@ class Discovery
         $user = $request->user();
         abort_unless($user->profile?->status === 'approved', 403);
         $candidate = $discovery->visibleTo($user)->byReference($profile)->firstOrFail();
+        $gallery = Photo::query()->where('brand_id', $candidate->brand_id)->where('user_id', $candidate->user_id)
+            ->where('visibility', 'members')->where('status', 'approved')
+            ->orderByDesc('is_primary')->orderBy('id')->pluck('public_id');
         $membership = $entitlements->membership($user->id);
         $conversation = DB::table('interests')
             ->where('interests.brand_id', $user->brand_id)
@@ -44,6 +49,7 @@ class Discovery
             ->value('conversations.public_id');
 
         return response()->json($discovery->full($candidate) + [
+            'gallery' => $gallery,
             'messaging' => [
                 'enabled' => $membership !== null,
                 'plan' => $membership?->product_name,

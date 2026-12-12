@@ -3,18 +3,26 @@
 namespace App\Filament\Resources\ProfileDirectoryResource\Pages;
 
 use App\Filament\Resources\ProfileActions;
+use App\Filament\ProfilePurchases;
 use App\Filament\Resources\ProfileDirectoryResource;
+use App\Models\User;
+use App\Modules\Authentication\MemberMobileVerification;
+use App\Modules\Authentication\SmsVerification;
+use App\Modules\Notification\SiteEmails;
 use App\Modules\Profile\Photo;
 use App\Modules\Profile\Profile;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ViewProfile extends ViewRecord
 {
@@ -50,6 +58,14 @@ class ViewProfile extends ViewRecord
         ];
     }
 
+    private function verificationMember(): User
+    {
+        $profile = $this->getRecord()->fresh();
+        abort_unless($profile && ProfileDirectoryResource::canEdit($profile), 403);
+
+        return $profile->user()->where('brand_id', $profile->brand_id)->firstOrFail();
+    }
+
     public function infolist(Schema $schema): Schema
     {
         return $schema->components([
@@ -72,13 +88,48 @@ class ViewProfile extends ViewRecord
                         self::detail('gender', 'Gender', 1)->formatStateUsing(fn (string $state) => $state === 'nonbinary' ? 'Non-binary' : ucfirst($state)),
                         self::detail('user.email', 'Email address'),
                         self::detail('user.mobile', 'Mobile number'),
-                        self::detail('user.mobile_verified_at', 'Mobile verified')->dateTime('d M Y, H:i', timezone: 'Asia/Kolkata'),
-                        self::detail('user.email_verified_at', 'Email verified')->dateTime('d M Y, H:i', timezone: 'Asia/Kolkata'),
+                        self::detail('user.mobile_verified_at', 'Mobile OTP verification')->dateTime('d M Y, H:i', timezone: 'Asia/Kolkata')
+                            ->placeholder('Not verified')->belowContent(
+                                Action::make('requestMobileVerification')->label('Send SMS Code')->requiresConfirmation()
+                                    ->modalDescription('The member can enter the SMS code from Verify Mobile Number on their dashboard.')
+                                    ->visible(fn (Profile $record) => ProfileDirectoryResource::canEdit($record) && filled($record->user?->mobile) && ! $record->user->mobile_verified_at)
+                                    ->action(function (MemberMobileVerification $verification, SmsVerification $sms): void {
+                                        $member = $this->verificationMember();
+                                        try {
+                                            $sent = $verification->send($member, $sms);
+                                        } catch (HttpException $exception) {
+                                            if ($exception->getStatusCode() !== 503) {
+                                                throw $exception;
+                                            }
+                                            Notification::make()->title('SMS delivery is unavailable')->danger()->send();
+
+                                            return;
+                                        }
+                                        $sent ? Notification::make()->title('SMS code requested')->success()->send()
+                                            : Notification::make()->title('No new code requested')->body('Check the verification status or try again in a minute.')->warning()->send();
+                                    }),
+                            ),
+                        self::detail('user.email_verified_at', 'Email verification')->dateTime('d M Y, H:i', timezone: 'Asia/Kolkata')
+                            ->placeholder('Not verified')->belowContent(
+                                Action::make('requestEmailVerification')->label('Send Verification Email')->requiresConfirmation()
+                                    ->visible(fn (Profile $record) => ProfileDirectoryResource::canEdit($record) && filled($record->user?->email) && ! $record->user->email_verified_at)
+                                    ->action(function (SiteEmails $mail): void {
+                                        $member = $this->verificationMember();
+                                        if ($member->email_verified_at || ! Cache::add('mail:verify:'.$member->id, true, now()->addMinute())) {
+                                            Notification::make()->title('No new email requested')->body('Check the verification status or try again in a minute.')->warning()->send();
+
+                                            return;
+                                        }
+                                        $mail->verifyAddress($member);
+                                        Notification::make()->title('Verification email queued')->success()->send();
+                                    }),
+                            ),
                     ]),
                     Section::make('Language and community')->compact()->columns(['default' => 2, 'xl' => 3])->schema([
                         self::detail('answers.2.mother_tongue', 'Mother tongue'),
                         self::detail('answers.2.religion', 'Religion'),
                         self::detail('answers.2.community', 'Community'),
+                        self::detail('answers.2.sub_community', 'Sub Community'),
                     ]),
                     Section::make('Location and career')->compact()->columns(['default' => 2, 'xl' => 3])->schema([
                         self::detail('city', 'City', 3),
@@ -89,6 +140,9 @@ class ViewProfile extends ViewRecord
                     Section::make('Birth details')->compact()->columns(['default' => 2])->schema([
                         self::detail('answers.5.birth_time', 'Birth time'),
                         self::detail('answers.5.birth_city', 'Birth city'),
+                        self::detail('answers.5.nakshatra', 'Star (Nakshatra)')->formatStateUsing(fn ($state) => \App\Modules\Matchmaking\BirthOptions::STARS[$state] ?? null),
+                        self::detail('answers.5.rasi', 'Rasi')->formatStateUsing(fn ($state) => \App\Modules\Matchmaking\BirthOptions::RASIS[$state] ?? null),
+                        self::detail('answers.5.nakshatra_pada', 'Padham')->formatStateUsing(fn ($state) => \App\Modules\Matchmaking\BirthOptions::PADAMS[$state] ?? null),
                     ]),
                 ])->columnSpan(1),
                 Group::make([
@@ -121,6 +175,13 @@ class ViewProfile extends ViewRecord
                     ]),
                 ])->columnSpan(1),
             ])->columnSpanFull()->extraAttributes(['class' => 'profile-detail-columns'])->columns(['default' => 1, 'sm' => 2]),
+            Section::make('Plan and purchase details')->compact()->columnSpanFull()->schema([
+                ViewEntry::make('purchase_history')->hiddenLabel()->view('filament.services.profile-purchases', fn (Profile $record) => [
+                    'membership' => ProfilePurchases::withMembership(Profile::query())->findOrFail($record->id),
+                    'orders' => ProfilePurchases::history($record)->simplePaginate(15, pageName: 'purchases')
+                        ->withPath(ProfileDirectoryResource::getUrl('view', ['record' => $record->profile_code])),
+                ]),
+            ]),
             Section::make('Photos shared with members')->compact()->columnSpanFull()
                 ->extraAttributes(['class' => 'profile-photo-gallery'])->schema([
                 ViewEntry::make('moderation_photos')->hiddenLabel()->view('filament.profile-photos', fn (Profile $record) => [

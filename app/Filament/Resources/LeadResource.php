@@ -47,6 +47,7 @@ class LeadResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
+            \Filament\Tables\Columns\TextColumn::make('serial')->label('Sl. no.')->rowIndex(),
             TextColumn::make('public_id')->label('Request')->searchable(),
             TextColumn::make('member.email')->label('Consented contact'),
             TextColumn::make('status')->badge(),

@@ -18,6 +18,20 @@ class EventBookingsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_web_quote_accepts_a_listed_or_custom_city(): void
+    {
+        $this->seed();
+        $this->get('/events/quote')->assertOk()->assertSee('value="Chennai"', false)->assertSee('value="__other"', false);
+        $this->from('/events/quote')->post('/actions/event-quote', $this->enquiry())->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('event_bookings', ['city' => 'Chennai']);
+        $this->from('/events/quote')->post('/actions/event-quote', array_replace($this->enquiry(), ['city' => '__other']))
+            ->assertSessionHasErrors('other_city');
+        $this->from('/events/quote')->post('/actions/event-quote', array_replace($this->enquiry(), [
+            'city' => '__other', 'other_city' => 'Singapore',
+        ]))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('event_bookings', ['city' => 'Singapore']);
+    }
+
     public function test_public_quote_requests_are_private_and_retry_safe(): void
     {
         $this->seed();
@@ -80,6 +94,10 @@ class EventBookingsTest extends TestCase
         $panel->set('mountedActions.0.data.status', 'quoted')->callMountedAction()->assertHasActionErrors(['quote_rupees']);
         $panel->set('mountedActions.0.data.quote_rupees', 25000)->callMountedAction()->assertHasNoActionErrors();
         $this->assertSame('quoted', $booking->refresh()->status);
+        $panel->callAction(TestAction::make('quote')->table($booking), data: ['quote_rupees' => 27000, 'quote_notes' => 'Updated scope'])
+            ->assertHasNoActionErrors();
+        $this->assertSame([25000, 27000], $booking->quotations()->pluck('amount_rupees')->all());
+        $panel->set('activeTab', 'quotations')->assertCanSeeTableRecords([$booking])->set('activeTab', 'all');
 
         $panel->mountAction($edit)->set('mountedActions.0.data.status', 'booked')->callMountedAction()
             ->assertHasActionErrors(['event_date']);
@@ -87,6 +105,7 @@ class EventBookingsTest extends TestCase
             ->callMountedAction()->assertHasNoActionErrors();
         $this->assertSame('booked', $booking->refresh()->status);
         $this->assertNotNull($booking->booked_at);
+        $this->assertSame(2, $booking->quotations()->count());
         $this->assertDatabaseHas('audit_logs', ['subject_public_id' => $booking->public_id, 'action' => 'event_booking.booked']);
         $this->assertSame('new', $foreignBooking->refresh()->status);
 

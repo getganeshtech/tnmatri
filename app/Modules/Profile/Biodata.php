@@ -2,12 +2,13 @@
 
 namespace App\Modules\Profile;
 
+use App\Modules\Matchmaking\BirthOptions;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
 class Biodata
 {
-    public function details(Profile $profile): array
+    public function details(Profile $profile, bool $staff = false): array
     {
         $answers = $profile->answers ?? [];
         $birthDate = $profile->date_of_birth ?? ($answers[1]['date_of_birth'] ?? null);
@@ -23,12 +24,16 @@ class Biodata
                 'Date of birth' => $birthDate ? Carbon::parse($birthDate)->format('d F Y') : null,
                 'Time of birth' => $answers[5]['birth_time'] ?? null,
                 'Place of birth' => $answers[5]['birth_city'] ?? null,
+                'Star (Nakshatra)' => BirthOptions::STARS[$answers[5]['nakshatra'] ?? -1] ?? null,
+                'Rasi' => BirthOptions::RASIS[$answers[5]['rasi'] ?? -1] ?? null,
+                'Padham' => BirthOptions::PADAMS[$answers[5]['nakshatra_pada'] ?? 0] ?? null,
                 'Gender' => match ($gender) {
                     'nonbinary' => 'Non-binary', 'undisclosed', null => null, default => ucfirst($gender),
                 },
                 'Mother tongue' => $answers[2]['mother_tongue'] ?? null,
                 'Religion' => $answers[2]['religion'] ?? null,
                 'Community' => $answers[2]['community'] ?? null,
+                'Sub Community' => $answers[2]['sub_community'] ?? null,
                 'Marriage status' => $profile->marriage_status ?? ($answers[3]['marriage_status'] ?? null),
                 'Education' => $profile->education ?? ($answers[3]['education'] ?? null),
                 'Occupation' => $profile->occupation ?? ($answers[3]['occupation'] ?? null),
@@ -50,6 +55,19 @@ class Biodata
                 'Permanent address' => self::compactLines($answers[4]['permanent_address'] ?? null),
                 'Residential address' => self::compactLines($answers[4]['residential_address'] ?? null),
             ]),
+            'preferences' => $staff ? array_filter([
+                'Minimum age' => $answers[7]['age_min'] ?? null,
+                'Maximum age' => $answers[7]['age_max'] ?? null,
+                'Preferred cities' => $answers[7]['preferred_city'] ?? null,
+                'Preferred education' => $answers[7]['preferred_education'] ?? null,
+                'Preferred occupations' => $answers[7]['preferred_occupation'] ?? null,
+                'Preferred languages' => $answers[7]['preferred_language'] ?? null,
+                'Preferred diet' => $answers[7]['preferred_diet'] ?? null,
+            ]) : [],
+            'account' => $staff ? array_filter([
+                'Mobile verified' => $profile->user?->mobile_verified_at?->copy()->timezone('Asia/Kolkata')->format('d M Y, H:i'),
+                'Email verified' => $profile->user?->email_verified_at?->copy()->timezone('Asia/Kolkata')->format('d M Y, H:i'),
+            ]) : [],
         ];
     }
 
@@ -61,7 +79,7 @@ class Biodata
     private function portrait(Profile $profile): ?string
     {
         $photo = Photo::query()->where('brand_id', $profile->brand_id)->where('user_id', $profile->user_id)
-            ->where('visibility', 'members')->where('status', 'approved')->oldest('id')->first();
+            ->where('visibility', 'members')->where('status', 'approved')->orderByDesc('is_primary')->oldest('id')->first();
         $bytes = $photo ? Storage::disk('local')->get($photo->path) : null;
 
         return is_string($bytes) ? base64_encode($bytes) : null;

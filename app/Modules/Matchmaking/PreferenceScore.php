@@ -122,9 +122,11 @@ class PreferenceScore
         return $checks ? count(array_filter($checks)) / count($checks) : null;
     }
 
-    private function topics(string $value): array
+    private function topics(string|array $value): array
     {
-        return array_values(array_unique(array_filter(array_map($this->normalize(...), explode(',', $value)))));
+        $topics = is_array($value) ? array_filter($value, 'is_string') : explode(',', $value);
+
+        return array_values(array_unique(array_filter(array_map($this->normalize(...), $topics))));
     }
 
     private function normalize(string $value): string

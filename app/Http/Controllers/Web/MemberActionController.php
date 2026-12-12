@@ -3,19 +3,66 @@
 namespace App\Http\Controllers\Web;
 
 use App\Services\Web\InternalApi;
+use App\Modules\Payment\OrderCatalog;
+use App\Modules\Payment\Orders;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 class MemberActionController
 {
+    public function astrology(InternalApi $api)
+    {
+        if (! session('matrimony.member_token')) {
+            return redirect('/login?next=%2Fastrology');
+        }
+        $orders = $api->get('orders');
+        if ($orders['status'] === 401) {
+            return redirect('/login?next=%2Fastrology');
+        }
+        abort_unless($orders['ok'], 503);
+        $brand = \App\Modules\Brand\Brand::where('slug', config('matrimony.brand'))->where('active', true)->firstOrFail();
+        $package = $brand->astrology_fee_minor >= 100 && $orders['data']['can_order'] && $orders['data']['phonepe_qr_enabled']
+            ? \App\Modules\Matchmaking\AstrologyRequest::package($brand) : null;
+
+        return response()->view('web.upi-payment', ['package' => $package, 'modes' => Orders::UPI_APPS,
+            'astrologyHistory' => $orders['data']['astrology_requests']])->header('Cache-Control', 'no-store');
+    }
+
+    public function payment(string $kind, string $product, InternalApi $api, OrderCatalog $catalog)
+    {
+        if (! session('matrimony.member_token')) {
+            return redirect('/login?next='.urlencode(request()->getRequestUri()));
+        }
+
+        $orders = $api->get('orders');
+        abort_unless(data_get($orders, 'data.can_order') && data_get($orders, 'data.phonepe_qr_enabled'), 403);
+
+        return response()->view('web.upi-payment', [
+            'package' => $catalog->snapshot($kind, $product, \App\Modules\Brand\Brand::where('slug', config('matrimony.brand'))->firstOrFail()->id),
+            'modes' => Orders::UPI_APPS,
+        ])->header('Cache-Control', 'no-store');
+    }
+
     public function handle(string $action, Request $request, InternalApi $api)
     {
+        if ($action === 'ticket-reply') {
+            $data = $request->validate(['ticket' => ['required', 'ulid'], 'body' => ['required', 'string', 'max:3000']]);
+
+            return $this->call($request, $api, 'POST', 'support/tickets/'.$data['ticket'].'/replies', ['body' => $data['body']]);
+        }
+        if ($action === 'photo-primary') {
+            $request->validate(['photo_id' => ['required', 'ulid']]);
+        }
+        if ($action === 'boost-schedule') {
+            $request->validate(['boost_id' => ['required', 'ulid']]);
+        }
         $data = $request->except(['_token']);
         $paths = [
             'profile-step' => ['PATCH', 'profile/me'],
             'preferences' => ['PATCH', 'profile/me/preferences'],
             'visibility' => ['PATCH', 'profile/me/visibility'],
             'search-listing' => ['PATCH', 'profile/me/search-listing'],
+            'public-details' => ['PATCH', 'profile/me/public-details'],
             'biodata' => ['PATCH', 'profile/me/biodata'],
             'porutham' => ['PATCH', 'profile/me/porutham'],
             'contact-sharing' => ['PATCH', 'profile/me/contact-sharing'],
@@ -35,6 +82,8 @@ class MemberActionController
             'saved-search-alerts' => ['PATCH', 'saved-searches/'.$request->input('search_id').'/alerts'],
             'saved-search-remove' => ['DELETE', 'saved-searches/'.$request->input('search_id')],
             'photo-remove' => ['DELETE', 'photos/'.$request->input('photo_id')],
+            'photo-primary' => ['POST', 'photos/'.$request->input('photo_id').'/primary'],
+            'boost-schedule' => ['POST', 'boosts/'.$request->input('boost_id').'/schedule'],
             'offline-order' => ['POST', 'orders/offline'],
             'manual-membership' => ['POST', 'orders/manual-membership'],
             'manual-boost' => ['POST', 'orders/manual-boost'],
@@ -56,6 +105,10 @@ class MemberActionController
             return $this->call($request, $api, 'POST', 'email-subscriptions');
         }
         if ($action === 'event-quote') {
+            if ($request->input('city') === '__other') {
+                $data['city'] = $request->validate(['other_city' => ['required', 'string', 'max:80']])['other_city'];
+            }
+            unset($data['other_city']);
             $data['client_id'] = Str::uuid()->toString();
 
             return $this->call($request, $api, 'POST', 'event-quotes', $data);
@@ -63,14 +116,51 @@ class MemberActionController
         if ($action === 'offline-order') {
             $data['client_id'] = Str::uuid()->toString();
         }
+        if ($action === 'cashfree-checkout' || $action === 'cashfree-confirm') {
+            return $this->cashfree($action, $request, $api);
+        }
         if ($action === 'photo-upload') {
-            $file = $request->file('image');
-            if (! $file) {
-                return back()->withInput()->with('error', 'Choose a photo to upload.');
+            if (! session('matrimony.member_token')) {
+                return $request->expectsJson() ? response()->json(['message' => 'Sign in again.'], 401) : redirect('/login');
             }
-            unset($data['image']);
+            $file = $request->file('image');
+            if ($request->expectsJson()) {
+                return $api->response('POST', 'photos', $request->only('visibility'), $file ? ['image' => $file] : []);
+            }
+            if ($file) {
+                return $this->call($request, $api, 'POST', 'photos', $request->only('visibility'), ['image' => $file]);
+            }
 
-            return $this->call($request, $api, 'POST', 'photos', $data, ['image' => $file]);
+            $files = $request->validate([
+                'images' => ['required', 'array', 'min:1', 'max:'.\App\Modules\Profile\Photos::MAX_PHOTOS],
+                'images.*' => ['required', 'file'],
+            ])['images'];
+            $uploaded = 0;
+            $errors = [];
+            foreach ($files as $photo) {
+                $result = $api->request('POST', 'photos', $request->only('visibility'), ['image' => $photo]);
+                if ($result['ok']) {
+                    $uploaded++;
+                } else {
+                    $errors[] = $photo->getClientOriginalName().' · '.$this->message($result);
+                }
+            }
+
+            $summary = $uploaded.' of '.count($files).' uploaded.';
+
+            return back()->with($errors ? 'error' : 'success', trim($summary.' '.implode(' ', $errors)));
+        }
+        if ($action === 'upi-receipt') {
+            abort_unless(session('matrimony.member_token'), 401, 'Sign in again.');
+            $receipt = $request->file('receipt');
+            $result = $api->response('POST', 'orders/upi', $request->only(['kind', 'product', 'client_id', 'reference', 'upi_app', 'transaction_date', 'birth_date', 'birth_time', 'birth_place']), $receipt ? ['receipt' => $receipt] : []);
+            if ($request->expectsJson()) {
+                return $result;
+            }
+
+            return $result->isSuccessful()
+                ? redirect(match ($request->input('kind')) { 'boost' => '/my-boosts', 'astrology' => '/astrology', default => '/billing' })->with('success', 'Payment submitted for review.')
+                : back()->with('error', $this->message(['data' => json_decode($result->getContent(), true)]));
         }
         if ($action === 'conversation-message') {
             $data['client_id'] = Str::uuid()->toString();
@@ -98,6 +188,43 @@ class MemberActionController
         }
 
         return $this->call($request, $api, $method, $path, $data);
+    }
+
+    private function cashfree(string $action, Request $request, InternalApi $api)
+    {
+        if (! session('matrimony.member_token')) {
+            return redirect('/login');
+        }
+
+        if ($action === 'cashfree-confirm') {
+            $data = $request->validate(['order' => ['required', 'ulid']]);
+            $result = $api->request('POST', 'orders/cashfree/'.$data['order'].'/confirm');
+            if (! $result['ok']) {
+                return back()->with('error', $this->message($result));
+            }
+
+            return match ($result['data']['status'] ?? null) {
+                'paid' => redirect('/billing')->with('success', 'Payment confirmed. Your purchase is available.'),
+                'expired' => redirect('/billing')->with('error', 'This checkout expired. Start a new checkout to pay.'),
+                default => back()->with('error', 'Payment is pending. If you already paid, check the status again before retrying.'),
+            };
+        }
+
+        $result = $api->request('POST', 'orders/cashfree', $request->only(['kind', 'product', 'phone', 'client_id']));
+        if (! $result['ok']) {
+            return back()->withInput($request->only(['kind', 'product', 'client_id']))->with('error', $this->message($result));
+        }
+
+        if (($result['data']['status'] ?? null) === 'paid') {
+            return redirect('/billing')->with('success', 'Payment confirmed. Your purchase is available.');
+        }
+
+        if (blank($result['data']['payment_session_id'] ?? null)) {
+            return back()->with('error', 'This checkout is no longer available. Start a new checkout to pay.');
+        }
+
+        return response()->view('web.cashfree-checkout', ['checkout' => $result['data']])
+            ->header('Cache-Control', 'no-store');
     }
 
     private function login(Request $request, InternalApi $api)
@@ -201,6 +328,9 @@ class MemberActionController
         $message = $result['data']['message'] ?? 'Your changes have been saved.';
 
         if ($path === 'profile/me' && isset($data['step'])) {
+            if (($result['data']['status'] ?? null) === 'pending' && (int) $data['step'] < 8) {
+                return redirect('/profile')->with('success', 'Your profile changes were submitted for review.');
+            }
             $submittedStep = (int) $data['step'];
             if ($submittedStep >= 8) {
                 return redirect('/dashboard')->with('success', 'Your profile has been submitted for review.');

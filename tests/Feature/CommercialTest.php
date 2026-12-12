@@ -6,6 +6,8 @@ use App\Filament\Resources\ManualPaymentRequestResource\Pages\ListManualPaymentR
 use App\Filament\StaffUser;
 use App\Models\User;
 use App\Modules\Brand\Brand;
+use App\Modules\Notification\SendSiteEmail;
+use App\Modules\Notification\SiteEmails;
 use App\Modules\Payment\ManualPaymentRequests;
 use App\Modules\Payment\OfflineReview;
 use App\Modules\Payment\Order;
@@ -19,6 +21,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
@@ -28,6 +31,212 @@ use Tests\TestCase;
 class CommercialTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_staff_profile_pages_show_membership_and_purchase_history(): void
+    {
+        $this->seed();
+        [, $profileId] = $this->member('membership-report');
+        $profile = \App\Modules\Profile\Profile::where('public_id', $profileId)->sole();
+        $profile->update(['status' => 'pending']);
+        $profile->user->update(['email_verified_at' => null, 'mobile_verified_at' => null, 'mobile' => '+919000000000']);
+        $order = Order::create(app(\App\Modules\Payment\OrderCatalog::class)->snapshot('membership', 'silver', $profile->brand_id) + [
+            'public_id' => (string) Str::ulid(), 'brand_id' => $profile->brand_id, 'user_id' => $profile->user_id,
+            'client_id' => (string) Str::uuid(), 'method' => 'offline', 'status' => 'paid', 'paid_at' => now(),
+        ]);
+        app(Entitlements::class)->grant($order);
+        Filament::setCurrentPanel(Filament::getPanel('moderation'));
+        $this->actingAs($this->staff('profile-finances', 'brand_admin'), 'staff');
+
+        $review = Livewire::test(\App\Filament\Resources\ProfileResource\Pages\ReviewProfiles::class)
+            ->assertCanSeeTableRecords([$profile])->assertSee('Silver')->assertSee('Active')->assertSee('Expiry (IST)');
+        $this->assertSame(\Filament\Tables\Enums\RecordActionsPosition::AfterCells, $review->instance()->getTable()->getRecordActionsPosition());
+        Livewire::test(\App\Filament\Resources\ProfileDirectoryResource\Pages\ViewProfile::class, ['record' => $profile->profile_code])
+            ->assertSee('Purchase History')->assertSee($order->requestNumber())->assertSee('INR 999.00')->assertSee('Active')
+            ->assertSee('Not verified')->assertSee('Send SMS Code')->assertSee('Send Verification Email');
+        $expires = DB::table('subscriptions')->where('order_id', $order->id)->value('ends_at');
+        Livewire::test(\App\Filament\Resources\SalesReportResource\Pages\ListSales::class)
+            ->assertSee('Expiry Date &amp; Time (IST)', false)
+            ->assertTableColumnStateSet('package_expiry', CarbonImmutable::parse($expires)->toDateTimeString(), record: $order)
+            ->sortTable('package_expiry')->assertCanSeeTableRecords([$order])
+            ->callAction(TestAction::make('export')->table())->assertFileDownloaded('sales-report.xlsx');
+        $this->travel(91)->days();
+        Livewire::test(\App\Filament\Resources\ProfileResource\Pages\ReviewProfiles::class)->assertSee('Silver')->assertSee('Expired');
+    }
+
+    public function test_astrology_payment_creates_a_private_request_without_a_membership(): void
+    {
+        $this->seed();
+        config(['matrimony.phonepe_qr_enabled' => true]);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        [$token] = $this->member('astrology-buyer');
+        Brand::where('slug', 'tamizhan')->update(['astrology_fee_minor' => 9900]);
+        $this->withSession(['matrimony.member_token' => $token])->get('/astrology')->assertOk()->assertSee('Date of birth');
+        $this->get('/profile?edit=1&step=5')->assertOk()->assertSee('Star (Nakshatra)')->assertSee('Revathi');
+        $payload = $this->payment('astrology', 'birth-chart', 'ASTRO-123456') + [
+            'upi_app' => 'gpay', 'transaction_date' => now('Asia/Kolkata')->toDateString(),
+            'birth_date' => '1993-02-02', 'birth_time' => '09:30', 'birth_place' => 'Chennai, India',
+            'receipt' => new \Illuminate\Http\UploadedFile(public_path('payments/tamizhan-upi.png'), 'receipt.png', 'image/png', null, true),
+        ];
+        $this->post('/actions/upi-receipt', $payload, ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('amount_minor', 9900);
+        $item = \App\Modules\Matchmaking\AstrologyRequest::with('order')->sole();
+        $this->assertStringNotContainsString('Chennai', $item->getRawOriginal('birth_details'));
+        $finance = $this->staff('astrology-finance', 'finance');
+        app(OfflineReview::class)->decide($finance, $item->order_id, 'paid', app(Entitlements::class));
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseCount('subscriptions', 0);
+    }
+
+    public function test_admin_can_manage_membership_duration_in_days(): void
+    {
+        $this->seed();
+        $staff = $this->staff('membership-admin', 'brand_admin');
+        Filament::setCurrentPanel(Filament::getPanel('moderation'));
+        $this->actingAs($staff, 'staff');
+
+        $page = Livewire::test(\App\Filament\Pages\PlanPackage::class)
+            ->assertSee('No. of days')->assertSee('No expiry')->assertDontSee('4320 hours');
+        $page->callAction('add', ['name' => 'Trial plan', 'slug' => 'trial', 'price' => 49,
+            'duration_days' => 15, 'contact_credits' => 0, 'boost_credits' => 0, 'available' => true])
+            ->assertHasNoActionErrors();
+        $catalog = app(\App\Modules\Payment\OrderCatalog::class);
+        $this->assertSame(360, $catalog->snapshot('membership', 'trial', $staff->brand_id)['duration_hours']);
+
+        $edit = TestAction::make('edit')->table('gold');
+        $page->mountAction($edit)->assertSet('mountedActions.0.data.duration_days', 180)
+            ->set('mountedActions.0.data.duration_days', 45)->callMountedAction()->assertHasNoActionErrors();
+        $this->assertSame(1080, $catalog->snapshot('membership', 'gold', $staff->brand_id)['duration_hours']);
+    }
+
+    public function test_admin_can_add_a_booster_to_the_brand_catalog(): void
+    {
+        $this->seed();
+        $staff = $this->staff('catalog-admin', 'brand_admin');
+        Filament::setCurrentPanel(Filament::getPanel('moderation'));
+        $this->actingAs($staff, 'staff');
+        Livewire::test(\App\Filament\Pages\BoosterPackage::class)->assertSee('Instant Boost')
+            ->callAction('add', ['name' => 'Weekend package', 'slug' => 'weekend', 'price' => '149',
+                'duration_hours' => 48, 'description' => 'Weekend placement', 'available' => true])
+            ->assertHasNoActionErrors()->searchTable('Weekend')->assertSee('Weekend package')->assertDontSee('Instant Boost');
+
+        $catalog = app(\App\Modules\Payment\OrderCatalog::class);
+        $this->assertSame(14900, $catalog->snapshot('boost', 'weekend', $staff->brand_id)['amount_minor']);
+        $other = Brand::where('slug', 'indianmatrimony')->sole();
+        $this->assertNotContains('weekend', array_column(\App\Modules\Boost\BoostCatalog::packages($other->id), 'slug'));
+
+        Livewire::test(\App\Filament\Pages\BoosterPackage::class)
+            ->callAction(TestAction::make('edit')->table('instant'), ['name' => 'Instant Plus', 'price' => 125, 'duration_hours' => 24, 'description' => 'Day placement', 'available' => true])
+            ->assertHasNoActionErrors()->assertSee('Instant Plus');
+        $this->assertSame(12500, $catalog->snapshot('boost', 'instant', $staff->brand_id)['amount_minor']);
+        $this->assertSame(9900, $catalog->snapshot('boost', 'instant', $other->id)['amount_minor']);
+        Livewire::test(\App\Filament\Pages\BoosterPackage::class)
+            ->callAction(TestAction::make('delete')->table('instant'))->assertHasNoActionErrors()->assertDontSee('Instant Plus');
+        $this->assertNotContains('instant', array_column(\App\Modules\Boost\BoostCatalog::packages($staff->brand_id), 'slug'));
+    }
+
+    public function test_all_members_can_filter_and_export_accounts_without_profiles(): void
+    {
+        $this->seed();
+        $this->member('directory-profile');
+        $staff = $this->staff('directory-admin', 'brand_admin');
+        $account = User::create(['brand_id' => $staff->brand_id, 'email' => 'no-profile@example.test', 'password' => 'test-password-123']);
+        $other = User::create(['brand_id' => Brand::where('slug', 'indianmatrimony')->sole()->id, 'email' => 'other-brand@example.test', 'password' => 'test-password-123']);
+        Filament::setCurrentPanel(Filament::getPanel('moderation'));
+        $this->actingAs($staff, 'staff');
+        Livewire::test(\App\Filament\Resources\MemberDirectoryResource\Pages\ListMembers::class)
+            ->filterTable('status', 'none')->assertCanSeeTableRecords([$account])
+            ->assertCanNotSeeTableRecords([$other, User::where('email', 'directory-profile@example.test')->sole()])
+            ->callAction(TestAction::make('export')->table())->assertFileDownloaded('member-directory.xlsx');
+    }
+
+    public function test_package_upi_checkout_keeps_receipt_private_and_pending(): void
+    {
+        $this->seed();
+        config(['matrimony.phonepe_qr_enabled' => true]);
+        $disk = \Illuminate\Support\Facades\Storage::fake('local');
+        [$token] = $this->member('upi-buyer');
+
+        $this->withSession(['matrimony.member_token' => $token])->get('/payment/upi/boost/instant')
+            ->assertOk()->assertSee('Instant Boost')->assertSee('Payment screenshot');
+
+        $payload = $this->payment('boost', 'instant', 'UPI-123456') + [
+            'upi_app' => 'phonepe', 'transaction_date' => now('Asia/Kolkata')->toDateString(),
+            'receipt' => new \Illuminate\Http\UploadedFile(public_path('payments/tamizhan-upi.png'), 'receipt.png', 'image/png', null, true),
+        ];
+        $headers = ['X-Matrimony-Brand' => 'tamizhan', 'Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'];
+        $this->post('/actions/upi-receipt', $payload, ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('status', 'pending');
+        $this->post('/api/v1/orders/upi', $payload, $headers)->assertOk();
+        $payment = DB::table('payments')->sole();
+        $this->assertSame('phonepe', $payment->upi_app);
+        $disk->assertExists($payment->receipt_path);
+        $this->assertCount(1, $disk->files('payment-receipts'));
+        $this->assertDatabaseCount('boost_orders', 0);
+        Filament::setCurrentPanel(Filament::getPanel('moderation'));
+        $this->actingAs($this->staff('upi-finance', 'finance'), 'staff');
+        $order = Order::findOrFail($payment->order_id);
+        $finance = auth('staff')->user();
+        Livewire::test(ListManualPaymentRequests::class)->assertCanSeeTableRecords([$order])
+            ->assertSee('PhonePe')->assertSee($order->requestNumber())->searchTable($order->requestNumber())->assertCanSeeTableRecords([$order]);
+        $admin = $this->staff('ledger-admin', 'brand_admin');
+        $this->actingAs($admin, 'staff');
+        $ledger = Livewire::test(\App\Filament\Resources\OrderLedgerResource\Pages\ListOrders::class)
+            ->assertSee('Awaiting verification')->assertSee('Verify &amp; activate', false);
+        $action = TestAction::make('paid')->table($order);
+        $ledger->callAction($action, data: ['verified' => false, 'start_boost' => true])->assertHasActionErrors();
+        $this->assertSame('pending', $order->fresh()->status);
+        Livewire::test(\App\Filament\Resources\OrderLedgerResource\Pages\ListOrders::class)
+            ->callAction($action, data: ['verified' => true, 'start_boost' => true])->assertHasNoActionErrors();
+        $this->assertSame('paid', $order->fresh()->status);
+        app(OfflineReview::class)->decide($finance, $order->id, 'paid', app(Entitlements::class), true);
+        $this->assertNotNull(DB::table('boost_orders')->where('order_id', $order->id)->value('starts_at'));
+        $invoice = \App\Modules\Payment\Invoice::where('order_id', $order->id)->sole();
+        $this->assertStringStartsWith('%PDF-', $invoice->pdf());
+        Livewire::test(\App\Filament\Resources\InvoiceResource\Pages\ListInvoices::class)
+            ->assertCanSeeTableRecords([$invoice])->callAction(TestAction::make('export')->table())->assertFileDownloaded('verified-revenue.xlsx');
+        Livewire::test(\App\Filament\Resources\SalesReportResource\Pages\ListSales::class)
+            ->assertSee('Profile name')->assertSee('upi-buyer')->searchTable('missing profile')->assertCanNotSeeTableRecords([$order])
+            ->searchTable('upi-buyer')->assertCanSeeTableRecords([$order])->filterTable('kind', 'membership')->assertCanNotSeeTableRecords([$order])
+            ->filterTable('kind', 'boost')->assertCanSeeTableRecords([$order])
+            ->callAction(TestAction::make('export')->table())->assertFileDownloaded('sales-report.xlsx');
+    }
+
+    public function test_member_directory_workbook_contains_membership_and_preserves_payment_reference_as_text(): void
+    {
+        $this->seed();
+        [, $profileId] = $this->member('workbook-member');
+        $profile = \App\Modules\Profile\Profile::where('public_id', $profileId)->sole();
+        $profile->update(['answers' => [4 => ['father_name' => 'Sample Parent', 'sisters' => 'two'], 5 => ['rasi' => 0, 'nakshatra' => 0]]]);
+        $order = Order::create(app(\App\Modules\Payment\OrderCatalog::class)->snapshot('membership', 'silver', $profile->brand_id) + [
+            'public_id' => (string) Str::ulid(), 'brand_id' => $profile->brand_id, 'user_id' => $profile->user_id,
+            'client_id' => (string) Str::uuid(), 'method' => 'offline', 'status' => 'paid', 'paid_at' => now(),
+        ]);
+        app(Entitlements::class)->grant($order);
+        DB::table('payments')->insert(['order_id' => $order->id, 'reference' => Crypt::encryptString('0000123456'),
+            'reference_digest' => hash('sha256', 'sample'), 'upi_app' => 'gpay']);
+
+        foreach (['brand_admin' => '0000123456', 'moderator' => ''] as $role => $reference) {
+            $file = \App\Filament\MemberDirectoryExport::download(User::whereKey($profile->user_id)->with('profile'),
+                $this->staff('workbook-'.$role, $role), ['approved' => 'Approved'])->getFile()->getPathname();
+            $reader = new \OpenSpout\Reader\XLSX\Reader;
+            $reader->open($file);
+            try {
+                $rows = [];
+                foreach ($reader->getSheetIterator() as $sheet) {
+                    foreach ($sheet->getRowIterator() as $row) {
+                        $rows[] = $row->toArray();
+                    }
+                }
+                $this->assertCount(26, $rows[0]);
+                $this->assertSame('SL No', $rows[0][0]);
+                $this->assertSame('Expiry Date', $rows[0][25]);
+                $this->assertSame([1, 'Sample Parent', 2, 'Mesham', 'Aswini', 'Silver', 999, 'Google Pay', $reference],
+                    array_map(fn ($index) => $rows[1][$index] ?? null, [0, 7, 9, 16, 17, 20, 22, 23, 24]));
+                $this->assertNotEmpty($rows[1][25]);
+            } finally {
+                $reader->close();
+                unlink($file);
+            }
+        }
+    }
 
     public function test_manual_boost_stays_pending_until_finance_records_payment_and_activates_it(): void
     {
@@ -101,6 +310,52 @@ class CommercialTest extends TestCase
             ->assertJsonPath('membership.contact_remaining', 75)->assertJsonPath('membership.boost_remaining', 3);
         $this->assertDatabaseHas('payments', ['order_id' => $order->id, 'payment_mode' => 'bank_transfer']);
         $this->assertDatabaseCount('boost_orders', 0);
+    }
+
+    public function test_membership_upgrade_carries_unused_time_and_both_balances_once(): void
+    {
+        $this->seed();
+        config(['matrimony.offline_transfer.tamizhan' => 'Synthetic payment instructions']);
+        [$member] = $this->member('upgrade-member');
+        $finance = $this->staff('upgrade-finance', 'finance');
+        $gold = $this->submit($member, $this->payment('membership', 'gold', 'TEST-UPGRADE-001'));
+        $this->review($finance, $gold, 'paid');
+        DB::table('subscriptions')->where('order_id', $gold->id)->update(['contact_remaining' => 12, 'boost_remaining' => 2]);
+        $oldExpiry = CarbonImmutable::parse(DB::table('subscriptions')->where('order_id', $gold->id)->value('ends_at'));
+        $this->travel(10)->days();
+        $member = $gold->user->createToken('member', ['member'])->plainTextToken;
+
+        $this->withSession(['matrimony.member_token' => $member])->get('/billing')->assertOk()
+            ->assertSeeText('Upgrade membership')->assertSeeText('90 days')->assertSeeText('180 days')->assertSeeText('365 days')
+            ->assertSeeText($oldExpiry->setTimezone('Asia/Kolkata')->format('d M Y, g:i A').' IST')->assertDontSeeText('Duration Hours');
+        $platinum = $this->submit($member, $this->payment('membership', 'platinum', 'TEST-UPGRADE-002'));
+        $this->review($finance, $platinum, 'paid');
+        $this->review($finance, $platinum, 'paid');
+        $newExpiry = $oldExpiry->addHours($platinum->duration_hours)->toDateTimeString();
+        $this->assertDatabaseCount('subscriptions', 2);
+        $this->requestAs($member, 'GET', '/orders')->assertOk()
+            ->assertJsonPath('membership.contact_remaining', 162)->assertJsonPath('membership.boost_remaining', 12)
+            ->assertJsonPath('membership.ends_at', $newExpiry)->assertJsonPath('orders.0.package_expires_at', $newExpiry);
+    }
+
+    public function test_package_expiry_alerts_the_member_and_brand_admin_once(): void
+    {
+        $this->seed();
+        config(['matrimony.offline_transfer.tamizhan' => 'Synthetic payment instructions']);
+        [$member] = $this->member('expiry-member');
+        $finance = $this->staff('expiry-finance', 'finance');
+        $admin = $this->staff('expiry-admin', 'brand_admin');
+        $this->staff('foreign-expiry-admin', 'brand_admin', 'indianmatrimony');
+        $order = $this->submit($member, $this->payment('membership', 'silver', 'TEST-EXPIRY-001'));
+        $this->review($finance, $order, 'paid');
+        DB::table('subscriptions')->where('order_id', $order->id)->update(['ends_at' => now()->addDays(7)]);
+
+        Queue::fake();
+        app(SiteEmails::class)->scheduled();
+        app(SiteEmails::class)->scheduled();
+        $reminders = Queue::pushed(SendSiteEmail::class, fn (SendSiteEmail $mail) => str_contains($mail->subject, 'ends soon'));
+        $this->assertEqualsCanonicalizing(['expiry-member@example.test', $admin->email], $reminders->pluck('recipient')->all());
+        $this->assertStringContainsString($order->public_id, $reminders->firstWhere('recipient', $admin->email)->body);
     }
 
     public function test_manual_payment_is_never_credited_before_scoped_review_and_replays_grant_once(): void

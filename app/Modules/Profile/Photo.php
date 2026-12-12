@@ -13,6 +13,16 @@ class Photo extends Model
 
     protected $hidden = ['id', 'brand_id', 'user_id', 'path'];
 
+    protected function casts(): array
+    {
+        return ['is_primary' => 'boolean'];
+    }
+
+    public function member(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'user_id');
+    }
+
     public function bytes(): string
     {
         $data = Storage::disk('local')->get($this->path);

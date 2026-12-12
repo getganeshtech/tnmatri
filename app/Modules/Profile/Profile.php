@@ -27,6 +27,8 @@ class Profile extends Model
                 $profile->discoverable_since = $profile->status === 'approved' && $profile->discoverable ? now() : null;
                 if ($profile->discoverable_since === null) {
                     $profile->search_listing_opted_in_at = null;
+                    $profile->public_details_enabled = false;
+                    $profile->public_community_enabled = false;
                 }
             }
         });
@@ -54,7 +56,7 @@ class Profile extends Model
             : $query->where('profiles.public_id', $reference);
     }
 
-    protected $hidden = ['answers', 'date_of_birth', 'user_id', 'search_listing_opted_in_at'];
+    protected $hidden = ['answers', 'date_of_birth', 'user_id', 'search_listing_opted_in_at', 'public_details_enabled', 'public_community_enabled'];
 
     protected function casts(): array
     {
@@ -62,6 +64,8 @@ class Profile extends Model
             'answers' => 'encrypted:array',
             'date_of_birth' => 'date',
             'discoverable' => 'boolean',
+            'public_details_enabled' => 'boolean',
+            'public_community_enabled' => 'boolean',
             'share_visits' => 'boolean',
             'contact_sharing' => 'boolean',
             'next_step' => 'integer',
@@ -78,7 +82,7 @@ class Profile extends Model
     public function previewPhoto(): HasOne
     {
         return $this->hasOne(Photo::class, 'user_id', 'user_id')->ofMany(
-            ['id' => 'min'], fn ($query) => $query->where('visibility', 'members')->where('status', 'approved')
+            ['is_primary' => 'max', 'id' => 'min'], fn ($query) => $query->where('visibility', 'members')->where('status', 'approved')
         );
     }
 }

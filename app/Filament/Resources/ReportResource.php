@@ -12,9 +12,12 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\RecordActionsPosition;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 class ReportResource extends Resource
 {
@@ -38,22 +41,37 @@ class ReportResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
-            TextColumn::make('public_id')->label('Report')->searchable(),
-            TextColumn::make('subject.public_id')->label('Reported profile')->searchable(),
-            TextColumn::make('reason'),
-            TextColumn::make('created_at')->dateTime(),
-        ])->defaultSort('created_at')->recordActions([
-            Action::make('resolve')->label('Read and resolve')->modalDescription(fn (Report $record) => $record->details ?: 'No additional details were submitted.')
-                ->schema([
-                    Textarea::make('outcome')->label('Internal decision')->required()->maxLength(3000),
-                    Toggle::make('suspend')->label('Suspend this profile')->default(false),
-                ])
-                ->action(function (Report $record, array $data): void {
-                    app(CaseReview::class)->resolveReport(Filament::auth()->user(), $record->id, $data['outcome'], (bool) $data['suspend']);
-                    Notification::make()->title('Report resolved')->success()->send();
-                }),
-        ])->emptyStateHeading('No open reports');
+        return $table->heading('Open Reports')
+            ->searchPlaceholder('Search report or profile ID')
+            ->stackedOnMobile()
+            ->columns([
+                TextColumn::make('serial')->label('Sl. No.')->rowIndex(),
+                TextColumn::make('public_id')->label('Report ID')->searchable()->wrap(),
+                TextColumn::make('subject.profile_code')->label('Reported Profile')
+                    ->default(fn (Report $record) => $record->subject?->public_id)
+                    ->searchable(['profile_code', 'public_id'])->wrap(),
+                TextColumn::make('reason')->badge()->color('gray')
+                    ->formatStateUsing(fn (string $state): string => Str::headline($state)),
+                TextColumn::make('created_at')->label('Submitted (IST)')->dateTime('j M Y, g:i A', 'Asia/Kolkata')->sortable()->wrap(),
+            ])
+            ->defaultSort('created_at')
+            ->recordActions([
+                Action::make('resolve')->label('Read and Resolve')->button()->icon(Heroicon::OutlinedClipboardDocumentCheck)
+                    ->modalDescription(fn (Report $record) => $record->details ?: 'No additional details were submitted.')
+                    ->schema([
+                        Textarea::make('outcome')->label('Internal decision')->required()->maxLength(3000),
+                        Toggle::make('suspend')->label('Suspend this profile')->default(false),
+                    ])
+                    ->action(function (Report $record, array $data): void {
+                        app(CaseReview::class)->resolveReport(Filament::auth()->user(), $record->id, $data['outcome'], (bool) $data['suspend']);
+                        Notification::make()->title('Report resolved')->success()->send();
+                    }),
+            ], position: RecordActionsPosition::AfterCells)
+            ->emptyStateIcon(Heroicon::OutlinedShieldCheck)
+            ->emptyStateHeading(fn (ReviewReports $livewire): string => filled($livewire->getTableSearch()) ? 'No matching reports' : 'No open reports')
+            ->emptyStateDescription(fn (ReviewReports $livewire): string => filled($livewire->getTableSearch())
+                ? 'Try a different report or profile ID.'
+                : 'Reports submitted by members will appear here for staff review.');
     }
 
     public static function getPages(): array

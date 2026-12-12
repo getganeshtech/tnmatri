@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ProfileDirectoryResource\Pages\EditProfile;
+use App\Filament\Resources\ProfileDirectoryResource\Pages\CreateProfile;
 use App\Filament\Resources\ProfileDirectoryResource\Pages\ListProfiles;
 use App\Filament\Resources\ProfileDirectoryResource\Pages\PoruthamProfile;
 use App\Filament\Resources\ProfileDirectoryResource\Pages\PrintProfile;
@@ -51,6 +52,13 @@ class ProfileDirectoryResource extends Resource
         return $staff instanceof StaffUser && $staff->allows('brand_admin', 'moderator');
     }
 
+    public static function canCreate(): bool
+    {
+        $staff = Filament::auth()->user();
+
+        return $staff instanceof StaffUser && $staff->allows('brand_admin');
+    }
+
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->where('brand_id', Filament::auth()->user()?->brand_id ?? 0);
@@ -71,15 +79,16 @@ class ProfileDirectoryResource extends Resource
     {
         return $schema->components([
             Section::make('Personal details')->columns(2)->schema([
-                TextInput::make('display_name')->label('Display name')->maxLength(50),
-                DatePicker::make('date_of_birth')->label('Date of birth')->format('d M Y')->minDate('1900-01-01'),
-                Select::make('gender')->options(['woman' => 'Woman', 'man' => 'Man', 'nonbinary' => 'Non-binary', 'undisclosed' => 'Prefer not to say'])->native(false),
+                TextInput::make('display_name')->label('Display name')->maxLength(50)->required(fn (string $operation) => $operation === 'create'),
+                DatePicker::make('date_of_birth')->label('Date of birth')->displayFormat('d M Y')->format(fn (string $operation) => $operation === 'create' ? 'Y-m-d' : 'd M Y')->minDate('1900-01-01')->required(fn (string $operation) => $operation === 'create'),
+                Select::make('gender')->options(['woman' => 'Woman', 'man' => 'Man', 'nonbinary' => 'Non-binary', 'undisclosed' => 'Prefer not to say'])->native(false)->required(fn (string $operation) => $operation === 'create'),
                 Select::make('marriage_status')->label('Marital status')->options(['Never married' => 'Never married', 'Divorced' => 'Divorced', 'Widowed' => 'Widowed', 'Separated' => 'Separated'])->native(false),
             ]),
             Section::make('Language and community')->columns(2)->schema([
                 TextInput::make('mother_tongue')->label('Mother tongue')->maxLength(60),
                 TextInput::make('religion')->maxLength(80),
                 TextInput::make('community')->maxLength(80),
+                TextInput::make('sub_community')->label('Sub Community')->maxLength(80),
             ]),
             Section::make('Location and career')->columns(2)->schema([
                 TextInput::make('city')->maxLength(80)->required(),
@@ -99,6 +108,9 @@ class ProfileDirectoryResource extends Resource
             Section::make('Birth details')->columns(2)->schema([
                 TimePicker::make('birth_time')->seconds(false),
                 TextInput::make('birth_city')->label('Birth city')->maxLength(80),
+                Select::make('nakshatra')->label('Star (Nakshatra)')->options(\App\Modules\Matchmaking\BirthOptions::STARS),
+                Select::make('rasi')->label('Rasi')->options(\App\Modules\Matchmaking\BirthOptions::RASIS),
+                Select::make('nakshatra_pada')->label('Padham')->options(\App\Modules\Matchmaking\BirthOptions::PADAMS),
             ]),
         ]);
     }
@@ -116,6 +128,7 @@ class ProfileDirectoryResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
+            \Filament\Tables\Columns\TextColumn::make('serial')->label('Sl. no.')->rowIndex(),
             TextColumn::make('profile_code')->label('Profile ID')->searchable(['profile_code', 'public_id'])
                 ->url(fn (Profile $record) => static::getUrl('view', ['record' => $record->profile_code]))->color('primary'),
             TextColumn::make('display_name')->label('Profile name')->searchable()->placeholder('Not submitted'),
@@ -130,7 +143,7 @@ class ProfileDirectoryResource extends Resource
                 'rejected' => 'Returned', 'deactivated' => 'Deactivated', 'suspended' => 'Suspended',
                 'blocked' => 'Blocked', 'deleted' => 'Deleted',
             ]),
-        ])->recordActions(ProfileActions::menu(), RecordActionsPosition::BeforeCells)
+        ])->recordActions(ProfileActions::menu(), RecordActionsPosition::AfterCells)
             ->emptyStateHeading('No profiles match these filters');
     }
 
@@ -138,6 +151,7 @@ class ProfileDirectoryResource extends Resource
     {
         return [
             'index' => ListProfiles::route('/'),
+            'create' => CreateProfile::route('/create'),
             'view' => ViewProfile::route('/{record}'),
             'edit' => EditProfile::route('/{record}/edit'),
             'print' => PrintProfile::route('/{record}/print'),

@@ -40,6 +40,22 @@ class Onboarding
                 'brand_id' => $user->brand_id,
                 'public_id' => Str::ulid()->toString(),
             ]);
+            if ($profile->status === 'approved' && $step <= 5) {
+                $saved = $profile->answers ?? [];
+                $saved[$step] = array_replace($saved[$step] ?? [], $answers);
+                $columns = match ($step) {
+                    1 => array_intersect_key($answers, array_flip(['display_name', 'date_of_birth', 'gender'])),
+                    3 => array_intersect_key($answers, array_flip(['city', 'marriage_status', 'education', 'occupation'])),
+                    default => [],
+                };
+                $profile->fill($columns + ['answers' => $saved, 'status' => 'pending', 'submitted_at' => now()]);
+                $profile->reviewed_at = null;
+                $profile->save();
+                $mail = app(\App\Modules\Notification\SiteEmails::class);
+                $mail->staff($user->brand_id, ['brand_admin', 'moderator'], 'Profile edits ready for review', 'A member edited their profile. Review the updated details before approving it again.', 'Review profiles', '/admin/profiles');
+
+                return $profile;
+            }
             if (! in_array($profile->status, ['draft', 'rejected'], true)) {
                 throw ValidationException::withMessages(['step' => 'This profile is not open for onboarding changes.']);
             }
@@ -64,12 +80,18 @@ class Onboarding
                 $profile->reviewed_at = null;
                 $saved[$step] = ['consent_at' => now()->toISOString()];
             } else {
-                $saved[$step] = $step === 4 ? array_replace($saved[$step] ?? [], $answers) : $answers;
+                $saved[$step] = in_array($step, [4, 5], true) ? array_replace($saved[$step] ?? [], $answers) : $answers;
                 $profile->status = 'draft';
                 $profile->next_step = max($step + 1, $profile->next_step);
             }
             $profile->answers = $saved;
             $profile->save();
+
+            if ($step === self::REVIEW_STEP) {
+                $mail = app(\App\Modules\Notification\SiteEmails::class);
+                $mail->member($user->id, 'We’ve received your profile for review', 'Your profile is in the review queue. We’ll email you when a decision is made.', 'View my profile', '/profile');
+                $mail->staff($user->brand_id, ['brand_admin', 'moderator'], 'Profile ready for review', 'A member submitted a profile. Open the review queue to record a decision.', 'Review profiles', '/admin/profiles');
+            }
 
             return $profile;
         }, 3);
@@ -137,12 +159,15 @@ class Onboarding
         return response()->json([
             'id' => $profile?->public_id,
             'profile_code' => $profile?->profile_code,
+            'display_name' => $profile?->display_name ?? data_get($profile?->answers, '1.display_name'),
             'email' => $user->email,
             'status' => $profile?->status ?? 'draft',
             'next_step' => $profile?->next_step ?? 1,
             'contact_sharing' => (bool) $profile?->contact_sharing,
             'discoverable' => (bool) $profile?->discoverable,
             'search_listing_enabled' => $profile?->search_listing_opted_in_at !== null,
+            'public_details_enabled' => (bool) $profile?->public_details_enabled,
+            'public_community_enabled' => (bool) $profile?->public_community_enabled,
             'answers' => (object) ($profile?->answers ?? []),
         ])->header('Cache-Control', 'no-store');
     }
@@ -191,6 +216,7 @@ class Onboarding
                 'mother_tongue' => ['nullable', 'string', 'max:60'],
                 'religion' => ['nullable', 'string', 'max:80'],
                 'community' => ['nullable', 'string', 'max:80'],
+                'sub_community' => ['nullable', 'string', 'max:80'],
             ],
             3 => [
                 'city' => ['required', 'string', 'max:80'],
@@ -213,7 +239,7 @@ class Onboarding
             5 => [
                 'birth_time' => ['nullable', 'date_format:H:i'],
                 'birth_city' => ['nullable', 'string', 'max:80'],
-            ],
+            ] + \App\Modules\Matchmaking\BirthOptions::rules(),
             6 => ['discoverable' => ['required', 'boolean']],
             7 => $this->preferenceRules($request),
             8 => ['consent' => ['required', 'accepted']],

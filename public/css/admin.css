@@ -1,3 +1,105 @@
-.fi-sidebar-group-btn {
-    font-weight: 700;
+.fi-body.fi-panel-moderation {
+    --crm-sidebar: #172438;
+    --crm-sidebar-hover: #253752;
+    --crm-sidebar-text: #e0e8f4;
+    --crm-border: #e1e7ef;
+    --crm-table-head: #f5f8fc;
+    --crm-table-alt: #f9fbfd;
+    --crm-table-hover: #edf4ff;
+    background: #edf2f7;
+}
+
+.dark .fi-body.fi-panel-moderation {
+    --crm-border: #344257;
+    --crm-table-head: #222e40;
+    --crm-table-alt: #192434;
+    --crm-table-hover: #253650;
+    background: #111b29;
+}
+
+.fi-panel-moderation .fi-main-sidebar,
+.fi-panel-moderation .fi-sidebar-header {
+    background: var(--crm-sidebar);
+    color: var(--crm-sidebar-text);
+}
+
+.fi-panel-moderation .fi-sidebar-nav { padding: .75rem; }
+.fi-panel-moderation .fi-sidebar-nav-groups { gap: .85rem; }
+.fi-panel-moderation .fi-sidebar-group-btn { font-weight: 700; padding-block: .35rem; }
+.fi-panel-moderation .fi-sidebar-group-label { color: #a9bbd1; font-size: .72rem; letter-spacing: .045em; text-transform: uppercase; }
+.fi-panel-moderation .fi-sidebar-item-btn { border-radius: .4rem; }
+.fi-panel-moderation .fi-sidebar-item-label,
+.fi-panel-moderation .fi-sidebar-item-icon,
+.fi-panel-moderation .fi-sidebar-header .fi-logo,
+.fi-panel-moderation .fi-sidebar-group-collapse-btn { color: var(--crm-sidebar-text); }
+.fi-panel-moderation .fi-sidebar-item-btn:hover { background: var(--crm-sidebar-hover); }
+.fi-panel-moderation .fi-sidebar-item.fi-active > .fi-sidebar-item-btn { background: #1c50a6; }
+.fi-panel-moderation .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label { color: #fff; font-weight: 650; }
+.fi-panel-moderation .fi-sidebar-item-btn .fi-badge { display: inline-grid; place-items: center; min-width: 1.5rem; min-height: 1.5rem; border-radius: 9999px; }
+
+.fi-panel-moderation .fi-topbar { box-shadow: 0 1px 0 var(--crm-border); }
+.fi-panel-moderation .fi-topbar .fi-global-search { width: clamp(10rem, 29vw, 28rem); }
+.fi-panel-moderation .fi-ta-ctn { border-radius: .5rem; }
+.fi-panel-moderation .fi-ta-header-toolbar { gap: .65rem; }
+.fi-panel-moderation .fi-ta-header-cell { background: var(--crm-table-head); }
+.fi-panel-moderation .fi-ta-table > tbody > .fi-ta-row:not(.fi-ta-summary-row):nth-child(even) { background: var(--crm-table-alt); }
+.fi-panel-moderation .fi-ta-table > tbody > .fi-ta-row:not(.fi-ta-summary-row):hover { background: var(--crm-table-hover); }
+.fi-panel-moderation .fi-ta-header-cell, .fi-panel-moderation .fi-ta-cell { border-color: var(--crm-border); }
+.fi-panel-moderation .fi-header-heading { font-size: clamp(1.3rem, 2vw, 1.75rem); }
+
+@media (max-width: 639px) {
+    .fi-panel-moderation .fi-topbar .fi-global-search { width: auto; }
+}
+
+.operations-dashboard {
+    --ops-surface: #fff;
+    --ops-muted: #53627a;
+    --ops-accent: #194eaa;
+    --ops-tint: #ebf3ff;
+}
+.dark .operations-dashboard {
+    --ops-surface: #182537;
+    --ops-muted: #b6c5da;
+    --ops-accent: #a4c6ff;
+    --ops-tint: #263e60;
+}
+.operations-dashboard .fi-header {
+    padding: clamp(1rem, 2.5vw, 1.75rem);
+    border-radius: 1rem;
+    background: linear-gradient(115deg, #132641, #204681);
+    color: white;
+}
+.operations-dashboard .fi-header-heading { color: white; }
+.operations-dashboard .fi-wi-stats-overview .fi-section-header-heading,
+.operations-dashboard .operations-trends > .fi-section-header .fi-section-header-heading { font-size: 1.18rem; }
+.operations-dashboard .fi-wi-stats-overview-stat {
+    min-width: 0;
+    min-height: 7.5rem;
+    padding: .9rem 1rem;
+    border: 1px solid var(--crm-border);
+    border-radius: .85rem;
+    background: var(--ops-surface);
+    box-shadow: 0 .2rem .6rem #10294409;
+}
+.operations-dashboard a.fi-wi-stats-overview-stat:hover { border-color: var(--ops-accent); }
+.operations-dashboard a.fi-wi-stats-overview-stat:focus-visible { outline: 2px solid var(--ops-accent); outline-offset: 2px; }
+.operations-dashboard .fi-wi-stats-overview-stat-label { color: var(--ops-muted); }
+.operations-dashboard .fi-wi-stats-overview-stat-label-ctn > svg {
+    box-sizing: content-box;
+    flex-shrink: 0;
+    padding: .35rem;
+    border-radius: .5rem;
+    color: var(--ops-accent);
+    background: var(--ops-tint);
+}
+.operations-dashboard .fi-wi-stats-overview-stat-value {
+    font-size: clamp(1.25rem, 2vw, 1.85rem);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.operations-dashboard .operations-trends { background: var(--ops-surface); border-radius: 1rem; }
+.operations-dashboard .operations-period { max-width: 15rem; }
+@media (max-width: 639px) {
+    .operations-dashboard .operations-period { max-width: none; }
+    .operations-dashboard .fi-wi-stats-overview-stat { min-height: 0; }
 }

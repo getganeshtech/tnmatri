@@ -43,6 +43,26 @@ class SearchListings
         return response()->json(['enabled' => $enabled])->header('Cache-Control', 'no-store');
     }
 
+    public function updatePublicDetails(Request $request): JsonResponse
+    {
+        $input = $request->validate(['enabled' => ['required', 'boolean'], 'share_community' => ['sometimes', 'required', 'boolean']]);
+        $enabled = (bool) $input['enabled'];
+        $settings = ['public_details_enabled' => $enabled];
+        if (array_key_exists('share_community', $input)) {
+            $settings['public_community_enabled'] = (bool) $input['share_community'];
+        }
+        $user = $request->user();
+        DB::transaction(function () use ($user, $settings): void {
+            User::query()->lockForUpdate()->findOrFail($user->id);
+            $profile = $user->profile()->lockForUpdate()->firstOrFail();
+            abort_if(in_array(true, $settings, true) && ($profile->status !== 'approved' || ! $profile->discoverable), 409,
+                'Enable discovery on your approved profile before sharing public details.');
+            $profile->forceFill($settings)->save();
+        }, 3);
+
+        return response()->json(['enabled' => $enabled])->header('Cache-Control', 'no-store');
+    }
+
     private function eligible(Request $request): Builder
     {
         $brand = $request->attributes->get(Brand::class);

@@ -1,0 +1,91 @@
+.safety-reports-page {
+    --reports-accent: #1946a8;
+    --reports-tint: #eaf1ff;
+    --reports-muted: #475569;
+    --reports-border: #dce5f2;
+    --reports-header: #f7faff;
+}
+
+.dark .safety-reports-page {
+    --reports-accent: #bacdff;
+    --reports-tint: #263963;
+    --reports-muted: #c0cbe0;
+    --reports-border: #394762;
+    --reports-header: #1b2740;
+}
+
+.safety-reports-page .safety-reports-header {
+    display: flex;
+    align-items: center;
+    gap: clamp(.75rem, 2.5vw, 1.25rem);
+    padding: clamp(1rem, 3vw, 2rem);
+    border: 1px solid var(--reports-border);
+    border-radius: 1rem;
+    background: linear-gradient(115deg, var(--reports-header), var(--reports-tint));
+}
+
+.safety-reports-page .safety-reports-header-icon,
+.safety-reports-page .fi-ta-empty-state-icon-bg {
+    display: grid;
+    flex: none;
+    width: 3rem;
+    height: 3rem;
+    place-items: center;
+    border-radius: .875rem;
+    background: var(--reports-tint);
+    color: var(--reports-accent);
+}
+
+.safety-reports-page .safety-reports-header-icon svg {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+.safety-reports-page .safety-reports-header h1 {
+    font-size: clamp(1.375rem, 3.2vw, 2rem);
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.safety-reports-page .safety-reports-header p {
+    max-width: 62ch;
+    margin-top: .4rem;
+    color: var(--reports-muted);
+    font-size: .9375rem;
+    line-height: 1.55;
+}
+
+.fi-panel-moderation .safety-reports-page .fi-ta-ctn {
+    border-radius: 1rem;
+}
+
+.safety-reports-page .fi-ta-empty-state {
+    padding: clamp(2rem, 7vw, 4rem) 1rem;
+}
+
+.safety-reports-page .fi-ta-empty-state-icon-bg svg {
+    color: inherit;
+}
+
+.safety-reports-page .fi-ta-cell-public-id .fi-ta-text-item,
+.safety-reports-page .fi-ta-cell-subject\.profile-code .fi-ta-text-item {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+    .safety-reports-page .safety-reports-header {
+        align-items: flex-start;
+    }
+
+    .safety-reports-page .fi-ta-table > tbody > .fi-ta-row > .fi-ta-cell-serial {
+        display: none;
+    }
+
+    .safety-reports-page .fi-ta-cell .fi-ta-cell-content {
+        min-width: 0;
+    }
+
+    .safety-reports-page .fi-ta-row .fi-ta-actions {
+        padding: .5rem 0;
+    }
+}

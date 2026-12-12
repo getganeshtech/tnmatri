@@ -44,7 +44,7 @@ class CashfreeOrders
             return Order::create([
                 'public_id' => Str::ulid()->toString(), 'brand_id' => $brand->id, 'user_id' => $user->id, 'client_id' => $key,
                 'method' => 'cashfree', 'gateway_mode' => $mode, 'gateway_phone' => $input['phone'],
-            ] + $catalog->snapshot($input['kind'], $input['product']));
+            ] + $catalog->snapshot($input['kind'], $input['product'], $brand->id));
         }, 3);
 
         if ($order->status === 'paid') {

@@ -28,8 +28,20 @@ class BookingWorkflow
             if ($next['status'] === 'booked' && $current->booked_at === null) {
                 $next['booked_at'] = now();
             }
+            $oldQuote = $current->only(['quote_rupees', 'quote_notes']);
+            if (array_key_exists('quote_notes', $next) && $next['quote_notes'] === $oldQuote['quote_notes']) {
+                unset($next['quote_notes']);
+            }
             $current->fill($next);
             if ($current->isDirty()) {
+                if ((int) $oldQuote['quote_rupees'] > 0 && ! $current->quotations()->exists()) {
+                    $current->quotations()->create([
+                        'amount_rupees' => $oldQuote['quote_rupees'], 'notes' => $oldQuote['quote_notes'], 'created_at' => $current->updated_at,
+                    ]);
+                }
+                if ((int) $current->quote_rupees > 0 && $current->isDirty(['quote_rupees', 'quote_notes'])) {
+                    $current->quotations()->create(['amount_rupees' => $current->quote_rupees, 'notes' => $current->quote_notes]);
+                }
                 $current->save();
                 DB::table('audit_logs')->insert([
                     'brand_id' => $actor->brand_id, 'staff_user_id' => $actor->id,

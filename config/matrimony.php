@@ -24,6 +24,19 @@ return [
         'tamizhan' => env('MATRIMONY_OFFLINE_TAMIZHAN'),
         'indianmatrimony' => env('MATRIMONY_OFFLINE_INDIANMATRIMONY'),
     ],
+    'phonepe_qr_enabled' => env('MATRIMONY_TAMIZHAN_PHONEPE_QR_ENABLED', false),
+    'support_phone' => env('MATRIMONY_SUPPORT_PHONE'),
+    'support_chat_url' => env('MATRIMONY_SUPPORT_CHAT_URL'),
+    'app_store_urls' => [
+        'android' => env('MATRIMONY_TAMIZHAN_GOOGLE_PLAY_URL'),
+        'ios' => env('MATRIMONY_TAMIZHAN_APP_STORE_URL'),
+    ],
+    'invoice' => [
+        'website' => 'tnmatri.com',
+        'support_email' => env('MATRIMONY_INVOICE_SUPPORT_EMAIL', 'support@tnmatri.com'),
+        'seller_address' => env('MATRIMONY_INVOICE_SELLER_ADDRESS'),
+        'seller_phone' => env('MATRIMONY_INVOICE_SELLER_PHONE'),
+    ],
     'web_origins' => $webOrigins,
     'cashfree' => [
         'tamizhan' => [

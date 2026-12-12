@@ -5,7 +5,6 @@ namespace App\Filament\Widgets;
 use App\Filament\Resources\EventBookingResource;
 use App\Filament\Resources\LeadResource;
 use App\Filament\Resources\OfflineOrderResource;
-use App\Filament\Resources\OrderLedgerResource;
 use App\Filament\Resources\PhotoResource;
 use App\Filament\Resources\ProfileDirectoryResource;
 use App\Filament\Resources\ProfileResource;
@@ -25,9 +24,9 @@ class BrandOverview extends StatsOverviewWidget
 
     protected ?string $pollingInterval = '60s';
 
-    protected ?string $heading = 'Live overview and work queues';
+    protected ?string $heading = 'Overview';
 
-    protected ?string $description = 'Select a count to open the related list.';
+    protected int | array | null $columns = ['default' => 1, 'sm' => 2, 'lg' => 3, '2xl' => 5];
 
     protected function getStats(): array
     {
@@ -52,7 +51,7 @@ class BrandOverview extends StatsOverviewWidget
                 ->icon('heroicon-o-banknotes')->color('warning')->url(OfflineOrderResource::getUrl());
             $total = DB::table('orders')->where('brand_id', $brand)->where('status', 'paid')->sum('amount_minor');
             $stats[] = Stat::make('Verified gross sales', '₹'.number_format($total / 100, 2))
-                ->description('All-time paid orders')->icon('heroicon-o-chart-bar')->color('success')->url(OrderLedgerResource::getUrl());
+                ->description('All-time paid orders')->icon('heroicon-o-chart-bar')->color('success')->url(\App\Filament\Resources\SalesReportResource::getUrl());
         }
         if ($staff->allows('brand_admin', 'support')) {
             $stats[] = Stat::make('Open support tickets', DB::table('support_tickets')->where('brand_id', $brand)->where('status', 'open')->count())

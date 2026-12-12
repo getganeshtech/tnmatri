@@ -54,21 +54,29 @@ class MailSettings
 
     public function sendTestMail(Brand $brand, ?string $recipient = null): string
     {
-        $settings = $this->current($brand);
-        $to = filled($recipient) ? $recipient : $settings['from_address'];
+        $original = config('mail');
+        $this->apply($brand);
+        $mailer = config('mail.default');
+        $from = config('mail.from');
+        $to = filled($recipient) ? $recipient : $from['address'];
         try {
+            if (in_array($mailer, ['log', 'array'], true)) {
+                throw new \RuntimeException('Configure a delivery mailer before sending a test email.');
+            }
+            Mail::purge($mailer);
             Mail::raw(
-                "This is a live test of the {$brand->name} SMTP configuration.\n\n".
-                "Sent from: {$settings['from_address']} via {$settings['host']}:".($settings['port'] ?? 587)."\n\n".
-                'If you can read this, emails are being delivered over SMTP.',
+                "This is a test of the {$brand->name} email configuration.",
                 fn ($message) => $message
-                    ->to($to, $settings['from_name'])
-                    ->from($settings['from_address'], $settings['from_name'])
+                    ->to($to)
+                    ->from($from['address'], $from['name'])
                     ->subject('SMTP test — '.$brand->name)
             );
         } catch (Throwable $exception) {
             report($exception);
-            throw new \RuntimeException('The test email could not be sent: '.$exception->getMessage(), previous: $exception);
+            throw new \RuntimeException('The test email could not be sent. Check your saved mail settings and try again.', previous: $exception);
+        } finally {
+            Mail::purge($mailer);
+            config(['mail' => $original]);
         }
 
         return $to;

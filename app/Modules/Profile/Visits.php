@@ -4,6 +4,7 @@ namespace App\Modules\Profile;
 
 use App\Models\User;
 use App\Modules\Search\ProfileDiscovery;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,15 +18,18 @@ class Visits
     {
         $user = $request->user();
         $profile = $user->profile;
+        if ($request->boolean('summary')) {
+            $total = $profile?->status === 'approved' && $profile->share_visits && $profile->discoverable
+                ? $this->visibleVisits($user, $discovery)->count()
+                : 0;
+
+            return response()->json(['total' => $total])->header('Cache-Control', 'no-store');
+        }
         abort_unless($profile?->status === 'approved', 403);
 
         $visits = [];
         if ($profile->share_visits && $profile->discoverable) {
-            $visits = $discovery->visibleTo($user)
-                ->where('profiles.share_visits', true)
-                ->join('profile_views', 'profile_views.viewer_id', '=', 'profiles.user_id')
-                ->where('profile_views.viewed_id', $user->id)
-                ->where('visited_at', '>=', now()->subDays(self::RETENTION_DAYS))
+            $visits = $this->visibleVisits($user, $discovery)
                 ->latest('visited_at')->orderByDesc('profiles.id')->limit(50)
                 ->get(['profiles.*', 'profile_views.visited_at'])
                 ->map(fn (Profile $visitor) => [
@@ -39,6 +43,15 @@ class Visits
             'discoverable' => $profile->discoverable,
             'data' => $visits,
         ])->header('Cache-Control', 'no-store');
+    }
+
+    private function visibleVisits(User $user, ProfileDiscovery $discovery): Builder
+    {
+        return $discovery->visibleTo($user)
+            ->where('profiles.share_visits', true)
+            ->join('profile_views', 'profile_views.viewer_id', '=', 'profiles.user_id')
+            ->where('profile_views.viewed_id', $user->id)
+            ->where('profile_views.visited_at', '>=', now()->subDays(self::RETENTION_DAYS));
     }
 
     public function settings(Request $request): Response

@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Modules\Brand\Brand;
+use App\Filament\StaffUser;
 use App\Modules\CMS\MailSettings;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -18,6 +19,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
 use Throwable;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * @property-read Schema $form
@@ -33,10 +35,18 @@ class MailSettingsPage extends Page
     protected static string|\UnitEnum|null $navigationGroup = 'Administration';
 
     public ?array $data = [];
+    public ?string $testRecipient = null;
 
     private function mail(): MailSettings
     {
         return app(MailSettings::class);
+    }
+
+    public static function canAccess(): bool
+    {
+        $staff = Filament::auth()->user();
+
+        return $staff instanceof StaffUser && $staff->allows('brand_admin');
     }
 
     #[Unexposed]
@@ -81,9 +91,16 @@ class MailSettingsPage extends Page
                 ->footer([
                     Actions::make([
                         $this->getSaveAction(),
+                    ]),
+                ]),
+            Form::make([
+                TextInput::make('testRecipient')->label('Test recipient email')->email()->required()->maxLength(190)
+                    ->helperText('Send a sample message using the saved mail settings.'),
+            ])->id('test-mail-form')->livewireSubmitHandler('test')->footer([
+                    Actions::make([
                         $this->getTestAction(),
                     ])->key('mail-settings-actions'),
-                ]),
+            ]),
         ]);
     }
 
@@ -92,9 +109,15 @@ class MailSettingsPage extends Page
         return Action::make('save')->label('Save settings')->submit('save')->keyBindings(['mod+s']);
     }
 
+    protected function getHeaderActions(): array
+    {
+        return [Action::make('channels')->label('Manage email channels')
+            ->url(fn () => \App\Filament\Resources\MailChannelResource::getUrl('index'))];
+    }
+
     private function getTestAction(): Action
     {
-        return Action::make('test')->label('Send test email')->color('warning')->icon('heroicon-o-paper-airplane');
+        return Action::make('test')->label('Send test email')->submit('test')->color('warning')->icon('heroicon-o-paper-airplane');
     }
 
     #[Exposed]
@@ -110,26 +133,27 @@ class MailSettingsPage extends Page
     #[Exposed]
     public function test(): void
     {
-        $data = $this->form->getState();
-        // Persist first so the live SMTP config is in place, then send.
-        $data['enabled'] = true;
-        $this->mail()->save($this->brand(), $data);
+        $data = $this->validate(['testRecipient' => ['required', 'email:rfc', 'max:190']]);
+        $brand = $this->brand();
+        if (RateLimiter::hit('smtp-test:'.Filament::auth()->id(), 60) > 5) {
+            Notification::make()->title('Please wait before sending another test')->warning()->send();
+
+            return;
+        }
 
         try {
-            $to = $this->mail()->sendTestMail($this->brand(), $data['from_address'] ?? null);
-            $settings = $this->brand()->mail_settings ?? [];
-            $host = $settings['host'] ?? 'smtp.hostinger.com';
-            $port = $settings['port'] ?? 587;
+            $to = $this->mail()->sendTestMail($brand, $data['testRecipient']);
             Notification::make()->title('Test email sent')->success()
-                ->body("A test message was delivered to {$to} via {$host}:{$port}.")->send();
+                ->body("The mail server accepted the message for {$to}. Check the inbox or spam folder.")->send();
         } catch (Throwable $exception) {
             Notification::make()->title('Test email failed')->danger()->body($exception->getMessage())->send();
         }
-        $this->form->fill($this->mail()->current($this->brand()));
     }
 
     private function brand(): Brand
     {
+        abort_unless(self::canAccess(), 403);
+
         return Brand::query()->whereKey(Filament::auth()->user()?->brand_id)->firstOrFail();
     }
 }

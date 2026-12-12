@@ -7,9 +7,11 @@ use App\Modules\Subscription\Plans;
 
 class OrderCatalog
 {
-    public function snapshot(string $kind, string $slug): array
+    public function snapshot(string $kind, string $slug, ?int $brandId = null): array
     {
-        $products = $kind === 'boost' ? BoostCatalog::packages() : Plans::catalog();
+        $brandId ??= request()->attributes->get(\App\Modules\Brand\Brand::class)?->id
+            ?? \App\Modules\Brand\Brand::where('slug', config('matrimony.brand'))->where('active', true)->value('id');
+        $products = $kind === 'boost' ? BoostCatalog::packages($brandId) : Plans::catalog($brandId);
         $product = collect($products)->firstWhere('slug', $slug);
         abort_unless($product && $product['amount_minor'] > 0 && ($product['available'] ?? true), 404);
 

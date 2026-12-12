@@ -18,6 +18,31 @@ class StaffManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_staff_login_keeps_branding_on_authenticator_challenge(): void
+    {
+        $this->seed();
+        $brand = Brand::where('slug', 'tamizhan')->sole();
+        $staff = StaffUser::create(['brand_id' => $brand->id, 'name' => 'Sample Staff',
+            'email' => 'challenge@example.test', 'password' => 'sample-passphrase']);
+        $authenticator = new \PragmaRX\Google2FA\Google2FA;
+        $secret = $authenticator->generateSecretKey();
+        $staff->saveAppAuthenticationSecret($secret);
+
+        $this->get('/admin/login')->assertOk()->assertSee('admin-login.css?v=2');
+        Filament::setCurrentPanel(Filament::getPanel('moderation'));
+        $login = Livewire::test(\App\Filament\Pages\StaffLogin::class)
+            ->assertSee('staff-login-brand', false)
+            ->set('data.email', $staff->email)->set('data.password', 'sample-passphrase')
+            ->call('authenticate')->assertHasNoErrors()
+            ->assertSee('Verify your identity')->assertSee('Confirm sign in')
+            ->assertSee('staff-login-verification', false)->assertSee('staff-login-brand', false);
+        $this->assertGuest('staff');
+
+        $login->set('data.multiFactor.app.code', $authenticator->getCurrentOtp($secret))
+            ->call('authenticate')->assertHasNoErrors();
+        $this->assertAuthenticatedAs($staff, 'staff');
+    }
+
     public function test_brand_admin_can_add_brand_scoped_staff_without_exposing_passwords(): void
     {
         $this->seed();

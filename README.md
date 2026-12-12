@@ -47,7 +47,23 @@ Approved members enable 10 Porutham under My profile settings and supply a birth
 
 ## Hostinger deployment
 
-Deploy the repository root to `public_html`. The root `.htaccess` routes requests through Laravel's `public` directory and denies direct web access to application source, dependencies, and environment files. Install production dependencies on the server with `composer install --no-dev --optimize-autoloader`; keep the production `.env` on the server and out of Git. Configure MySQL, enable PHP `intl`, `pdo_mysql`, and GD, then run `php artisan migrate --force`.
+Deploy the Laravel application to `public_html` with the root and `public/.htaccess` files in their original locations. The root rules route requests through Laravel's `public` directory and deny direct web access to application source, dependencies, and environment files. Before updating an existing deployment, back up its files and database and preserve its server-side `.env`, application key, and storage. Exclude local environment files, databases, logs, uploads, and caches from the release archive.
+
+In hPanel, enable SSL, select a PHP version supported by the locked dependencies, and enable `intl`, `pdo_mysql`, and GD. Configure MySQL and set its connection details in the server-side `.env`, along with `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://tnmatri.com`, `SESSION_SECURE_COOKIE=true`, and the production mail or SMS settings needed for account verification. Generate an application key on the server only for a new installation. Laravel needs write access to `storage` and `bootstrap/cache`.
+
+From `public_html` over SSH, run:
+
+```sh
+php artisan down --retry=60 # for an update to an existing deployment, before extracting the release
+composer install --no-dev --optimize-autoloader
+php artisan optimize:clear
+php artisan migrate --force
+php artisan filament:assets
+php artisan optimize
+php artisan up
+```
+
+On an empty database, run `php artisan db:seed --force` after the migration to create the initial brands and banners. Check the HTTPS homepage, `/robots.txt`, and `/sitemap.xml`. Keep shared full-page caching disabled for the Laravel site because pages use session-specific content and form tokens.
 
 ## Checks
 

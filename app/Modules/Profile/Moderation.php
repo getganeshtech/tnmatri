@@ -14,11 +14,11 @@ class Moderation
 {
     public const EDITABLE_ANSWER_FIELDS = [
         'display_name' => 1, 'date_of_birth' => 1, 'gender' => 1,
-        'mother_tongue' => 2, 'religion' => 2, 'community' => 2,
+        'mother_tongue' => 2, 'religion' => 2, 'community' => 2, 'sub_community' => 2,
         'city' => 3, 'marriage_status' => 3, 'education' => 3, 'occupation' => 3,
         'diet' => 4, 'father_name' => 4, 'mother_name' => 4, 'brothers' => 4,
         'sisters' => 4, 'family_summary' => 4, 'lifestyle_summary' => 4, 'interests' => 4,
-        'birth_time' => 5, 'birth_city' => 5,
+        'birth_time' => 5, 'birth_city' => 5, 'nakshatra' => 5, 'rasi' => 5, 'nakshatra_pada' => 5,
     ];
 
     public const EDITABLE_COLUMNS = [
@@ -39,6 +39,11 @@ class Moderation
 
             $profile->update(['status' => $status]);
             app(Inbox::class)->record($profile->user_id, 'profile_'.$status, $profile->public_id);
+            $approved = $status === 'approved';
+            app(\App\Modules\Notification\SiteEmails::class)->member($profile->user_id,
+                $approved ? 'Your profile is approved' : 'Please update your profile',
+                $approved ? 'Your profile has been approved. Sign in to explore matches.' : 'Your profile needs changes before it can be approved. Review your details before resubmitting.',
+                $approved ? 'Explore matches' : 'Update my profile', $approved ? '/matches' : '/profile');
 
             return $status;
         });
@@ -88,6 +93,8 @@ class Moderation
 
     public function editFull(StaffUser $staff, int $profileId, array $data): void
     {
+        Validator::make($data, ['sub_community' => ['nullable', 'string', 'max:80']] + \App\Modules\Matchmaking\BirthOptions::rules())->validate();
+
         $this->change($staff, $profileId, function (Profile $profile) use ($data) {
             abort_if($profile->status === 'deleted', 409);
             $answers = $profile->answers ?? [];

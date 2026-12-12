@@ -12,9 +12,9 @@
         @endphp
         @foreach(['men' => 'Grooms', 'women' => 'Brides'] as $group => $label)
             @if(!empty($cityProfiles[$group]))
-                <section class="home-section"><h2>{{ $label }} in {{ $cityName }}</h2><div class="preview-grid">
+                <section class="home-section"><h2>{{ $label }} in {{ $cityName }}</h2><div class="preview-grid preview-grid-city">
                     @foreach(array_slice($cityProfiles[$group], 0, 8) as $candidate)
-                        @include('web.profile-card', ['candidate' => $candidate, 'isMemberCard' => false])
+                        @include('web.profile-card', ['candidate' => $candidate, 'isMemberCard' => false, 'isPreviewLayout' => true])
                     @endforeach
                 </div></section>
             @endif
@@ -31,7 +31,7 @@
                         <article class="plan-card" data-plan="{{ $item['slug'] ?? '' }}">
                             <div class="plan-heading"><h2>{{ $item['name'] ?? 'Option' }}</h2>
                                 <p>{{ isset($item['amount_minor']) ? '₹'.number_format($item['amount_minor'] / 100, 0) : '' }}</p>
-                                @if(isset($item['duration_hours']))<span>{{ $item['duration_hours'] ? number_format($item['duration_hours'] / 24, 0).' days' : 'No expiry' }}</span>@endif
+                                @if(isset($item['duration_hours']))<span>{{ $item['duration_hours'] % 24 === 0 ? intdiv($item['duration_hours'], 24).' days' : $item['duration_hours'].' hours' }}</span>@endif
                             </div>
                             <dl class="plan-details">
                                 @foreach($item as $key => $value)
@@ -77,13 +77,26 @@
             <a class="button" href="/events/quote">Request an event quote</a>
         </div>
     @elseif($page === 'quote')
-        <div class="profile-layout">
-            <div class="form-card"><p class="eyebrow">Wedding &amp; events</p><h1>Request an event quote</h1><p>Share only the information needed for our team to follow up about your event.</p>
-                <form class="form-stack" method="post" action="{{ route('web.action', ['action' => 'event-quote']) }}">
+        <div class="form-card event-enquiry-card">
+            <p class="eyebrow">Wedding &amp; events</p><h1>Request an event quote</h1><p>Share only the information needed for our team to follow up about your event.</p>
+                <form class="form-stack event-enquiry-form" method="post" action="{{ route('web.action', ['action' => 'event-quote']) }}">
                     @csrf
                     <label>Event type <select name="kind" required><option value="">Choose one</option><option value="engagement">Engagement</option><option value="wedding">Wedding</option><option value="reception">Reception</option><option value="other">Other event</option></select></label>
                     <label>Event date <input type="date" name="event_date" min="{{ now('Asia/Kolkata')->toDateString() }}"></label>
-                    <label>City <input name="city" maxlength="80" required></label>
+                    @php
+                        $eventCities = config('event-cities');
+                        $previousCity = old('city');
+                    @endphp
+                    <label>City <select name="city" required>
+                        <option value="">Choose a city</option>
+                        @foreach($eventCities as $region => $cities)
+                            <optgroup label="{{ $region }}">
+                                @foreach($cities as $city)<option value="{{ $city }}" @selected($previousCity === $city)>{{ $city }}</option>@endforeach
+                            </optgroup>
+                        @endforeach
+                        <option value="__other" @selected($previousCity === '__other')>Other city</option>
+                    </select></label>
+                    <label data-other-city>Other city name <input name="other_city" value="{{ old('other_city') }}" maxlength="80"></label>
                     <label>Venue status <select name="venue_status"><option value="">Choose one</option><option value="confirmed">Venue confirmed</option><option value="shortlisting">Still deciding</option><option value="need_help">Need help finding a venue</option></select></label>
                     <label>Venue name <input name="venue" maxlength="150"></label>
                     <label>Expected guests <input type="number" name="guest_count" min="1" max="10000"></label>
@@ -97,11 +110,10 @@
                     <label>Contact phone <input type="tel" name="contact_phone" maxlength="20" required></label>
                     <label>Alternate phone <input type="tel" name="alternate_phone" maxlength="20"></label>
                     <label>Contact email <input type="email" name="contact_email" maxlength="190"></label>
-                    <label>Address <textarea name="contact_address" maxlength="400" rows="3"></textarea></label>
-                    <label>Notes <textarea name="request_notes" maxlength="2000" rows="4"></textarea></label>
+                    <label class="event-enquiry-full">Address <textarea name="contact_address" maxlength="400" rows="3"></textarea></label>
+                    <label class="event-enquiry-full">Notes <textarea name="request_notes" maxlength="2000" rows="4"></textarea></label>
                     <button class="button" type="submit">Send request</button>
                 </form>
-            </div>
         </div>
     @elseif($page === 'faq')
         <p class="eyebrow">Help and guidance</p><h1>Frequently asked questions</h1>
@@ -113,12 +125,15 @@
             <details><summary>How do I update my information?</summary><p>Sign in and use My profile, Partner preferences and Privacy settings to manage the information you have shared.</p></details>
         </div>
     @elseif($page === 'safety')
-        <p class="eyebrow">Your choices matter</p><h1>Safety centre</h1>
+        <header class="safety-banner"><p class="eyebrow">Your choices matter</p><h1>Safety centre</h1>
         <p>Take time to get to know someone before sharing personal details. Keep early conversations on the platform and never send money to someone you have not met and independently verified.</p>
-        <h2>Protect your information</h2><p>Use a unique password. Share your phone number, address, workplace and financial information only when you feel comfortable. Review the contact-sharing and visibility controls in your profile.</p>
-        <h2>Meet thoughtfully</h2><p>For a first meeting, choose a public place, let someone you trust know your plans and arrange your own transport. Trust your instincts and end contact if you feel pressured.</p>
-        <h2>Report concerns</h2><p>Report impersonation, harassment, inappropriate content or payment requests from a member profile. For account questions, contact <a href="/support">member support</a>.</p>
-        <div class="actions"><a class="button" href="/register">Create a profile</a><a class="button button-outline" href="/faq">Read FAQs</a></div>
+        </header>
+        <div class="safety-grid">
+            <article><h2>Protect your information</h2><p>Use a unique password. Share your phone number, address, workplace and financial information only when you feel comfortable. Review the contact-sharing and visibility controls in your profile.</p></article>
+            <article><h2>Meet thoughtfully</h2><p>For a first meeting, choose a public place, let someone you trust know your plans and arrange your own transport. Trust your instincts and end contact if you feel pressured.</p></article>
+            <article><h2>Report concerns</h2><p>Report impersonation, harassment, inappropriate content or payment requests from a member profile.</p><a href="/support">Contact member support</a></article>
+        </div>
+        <div class="actions safety-actions"><a class="button" href="/register">Create a profile</a><a class="button button-outline" href="/faq">Read FAQs</a></div>
     @elseif($page === 'privacy-policy')
         <p class="eyebrow">Your information</p><h1>Privacy policy</h1>
         <p>We use the information you submit to operate your account, review profiles, support discovery and provide member services. Profile visibility and contact sharing are controlled separately where available.</p>

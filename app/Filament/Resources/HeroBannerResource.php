@@ -53,6 +53,7 @@ class HeroBannerResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
+            \Filament\Tables\Columns\TextColumn::make('serial')->label('Sl. no.')->rowIndex(),
             TextColumn::make('title')->label('Heading')->searchable()->wrap(),
             TextColumn::make('position')->label('Display order')->sortable(),
             IconColumn::make('active')->label('Published')->boolean(),

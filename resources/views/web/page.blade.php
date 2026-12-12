@@ -1,6 +1,26 @@
 @extends('web.layout')
 
-@section('title', $title.' | Tamizhan Matrimony')
+@section('title', ($page === 'city' ? 'Tamil Matrimony in '.$cityName : $title).' | Tamizhan Matrimony')
+
+@php
+    $publicDescriptions = [
+        'plans' => 'Compare Tamizhan Matrimony membership plans, prices and included features.',
+        'faq' => 'Find answers about registration, profile approval, privacy and membership on Tamizhan Matrimony.',
+        'safety' => 'Learn how to manage your privacy and report concerns while using Tamizhan Matrimony.',
+        'events' => 'Ask for a wedding or event quote for catering, decoration, photography, venues and guest logistics.',
+        'terms' => 'Read the terms of use for Tamizhan Matrimony.',
+        'privacy-policy' => 'Learn how Tamizhan Matrimony handles member information and privacy choices.',
+    ];
+    if ($page === 'city' && request()->route('city') !== 'by-city') {
+        $publicDescriptions['city'] = 'Explore Tamil matrimony in '.$cityName.' with Tamizhan Matrimony. Browse approved profile previews and create a free profile to connect.';
+    }
+@endphp
+@if(isset($publicDescriptions[$page]))
+    @section('description', $publicDescriptions[$page])
+    @section('metadata')
+        <link rel="canonical" href="{{ rtrim(config('app.url'), '/').'/'.request()->path() }}">
+    @endsection
+@endif
 
 @section('content')
     @if(in_array($page, ['login', 'register', 'verify', 'password'], true))
@@ -17,6 +37,7 @@
                         <label>Password <input type="password" name="password" autocomplete="current-password" maxlength="72" required></label>
                         <button class="button" type="submit">Sign in</button>
                     </form>
+                    <p><a href="{{ route('member.forgot') }}">Forgot password?</a></p>
                     <p>New here? <a href="/register">Create a profile</a></p>
                 @elseif($page === 'register')
                     <p>Start with your name and contact details. We will verify your account before profile setup.</p>
@@ -61,6 +82,9 @@
             $nextStep = max(1, min(8, (int) ($profile['next_step'] ?? 1)));
             $requestedStep = (int) request('step', $nextStep);
             $step = max(1, min($nextStep, min(8, $requestedStep)));
+            if (($profile['status'] ?? null) === 'approved' && request()->boolean('edit')) {
+                $step = max(1, min(5, (int) request()->query('step', 1)));
+            }
             $answer = $profile['answers'][$step] ?? $profile['answers'][(string) $step] ?? [];
             $answer = is_array($answer) ? $answer : [];
         @endphp
@@ -89,8 +113,18 @@
                 </nav>
             </details>
             @foreach($apiErrors as $message)<p class="notice" role="alert">{{ $message }}</p>@endforeach
-            <p class="eyebrow">Member space</p>
-            <h1>{{ $title }}</h1>
+            @if($page === 'dashboard')
+                @php
+                    $memberName = trim((string) ($profile['display_name'] ?? ''));
+                @endphp
+                <header class="member-dashboard-greeting">
+                    <h1>@if($memberName !== '')Welcome, <span translate="no">{{ $memberName }}</span>@else Welcome to your dashboard @endif</h1>
+                    <a class="text-link" href="{{ route('member.mobile.verify') }}">Verify Mobile Number</a>
+                </header>
+            @elseif($page !== 'profile-detail')
+                <p class="eyebrow">Member space</p>
+                <h1>{{ $title }}</h1>
+            @endif
 
             @if($page === 'dashboard')
                 @php
@@ -105,20 +139,46 @@
                     ][$status] ?? 'Continue setting up your profile.';
                 @endphp
                 <div class="dashboard-stat-grid">
-                    <a class="dashboard-stat" href="/profile"><h2>Profile status</h2><strong class="dashboard-stat-status">{{ ucfirst($status) }}</strong><p>{{ $statusText }}</p></a>
-                    <a class="dashboard-stat" href="/billing"><h2>Membership</h2><strong>{{ data_get($apiData, 'orders.membership.name', 'Free') }}</strong><p>{{ data_get($apiData, 'orders.membership.contact_remaining', 0) }} contact credits remaining</p></a>
-                    <a class="dashboard-stat" href="/notifications"><h2>Notifications</h2><strong>{{ count($records['notifications'] ?? []) }}</strong><p>Updates about your account and interests</p></a>
+                    <a class="dashboard-stat dashboard-stat-profile" href="/profile">
+                        <h2>Profile status</h2>
+                        @if($status === 'approved')
+                            <span class="dashboard-profile-verification" aria-label="Verified by profile review"><x-heroicon-s-check-badge aria-hidden="true" /> Verified</span>
+                        @endif
+                        <strong class="dashboard-stat-status" data-status="{{ $status }}">{{ ucfirst($status) }}</strong>
+                        <p>View profile</p>
+                    </a>
+                    <a class="dashboard-stat dashboard-stat-membership" href="/billing">
+                        <h2>Membership</h2>
+                        <strong>{{ data_get($apiData, 'orders.membership.name', 'Free') }}</strong>
+                        <p>{{ data_get($apiData, 'orders.membership.contact_remaining', 0) }} contact credits remaining</p>
+                    </a>
+                    <a class="dashboard-stat dashboard-stat-notifications" href="/notifications">
+                        <h2>Notifications</h2>
+                        <strong>{{ count($records['notifications'] ?? []) }}</strong>
+                        <p>View updates</p>
+                    </a>
+                    <a class="dashboard-stat dashboard-stat-visitors" href="/profile/visitors">
+                        <h2>Visitors</h2>
+                        <strong>{{ data_get($apiData, 'visitors.total', 0) }}</strong>
+                        <p>Last 30 days</p>
+                    </a>
+                    <a class="dashboard-stat dashboard-stat-interests" href="/interests">
+                        <h2>Interests received</h2>
+                        <strong>{{ data_get($apiData, 'interests.total', 0) }}</strong>
+                        <p>Pending and accepted</p>
+                    </a>
                 </div>
                 <div class="dashboard-columns">
-                    <section class="dashboard-panel">
+                    <section class="dashboard-panel dashboard-next-step">
                         <h2>Next step</h2>
                         <p>{{ $statusText }}</p>
                         @if(in_array($status, ['draft', 'rejected'], true))<a class="button" href="/profile">Continue profile setup</a>@endif
+                        @if($status === 'approved')<a class="button" href="/matches">View matches</a>@endif
                         @if($status === 'deactivated')
                             <form class="inline-form" method="post" action="{{ route('web.action', ['action' => 'resume']) }}">@csrf<button class="button" type="submit">Resume profile</button></form>
                         @endif
                     </section>
-                    <section class="dashboard-panel">
+                    <section class="dashboard-panel dashboard-quick-links">
                         <h2>Quick links</h2>
                         <ul class="dashboard-links">
                             <li><a href="/discover">Discover profiles</a></li><li><a href="/matches">View matches</a></li>
@@ -128,13 +188,14 @@
                 </div>
                 @if($status === 'approved' && !empty($records['matches']))
                     <h2 class="section-heading">Suggested matches</h2>
-                    <div class="result-grid">
+                    <div class="suggested-match-grid">
                         @foreach(array_slice($records['matches'], 0, 4) as $match)
-                            @include('web.profile-card', ['candidate' => $match['profile'] ?? $match, 'isMemberCard' => true])
+                            @include('web.profile-card', ['candidate' => $match['profile'] ?? $match, 'isMemberCard' => true, 'isSuggestedMatch' => true])
                         @endforeach
                     </div>
                 @endif
             @elseif($page === 'profile')
+                <p><a class="button button-outline" href="/astrology">Request astrology report</a></p>
                 @if(in_array($profile['status'] ?? 'draft', ['draft', 'rejected'], true))
                     @php
                         $steps = ['Personal details', 'Language and community', 'Location and career', 'Family and lifestyle', 'Birth details', 'Profile visibility', 'Partner preferences', 'Review and submit'];
@@ -160,9 +221,26 @@
                         </section>
                         <aside class="profile-aside"><h2>Your information</h2><p>Only share information you are comfortable including. You can update your privacy choices at any time.</p><a class="text-link" href="/safety">Read safety guidance</a></aside>
                     </div>
+                @elseif(($profile['status'] ?? '') === 'approved' && request()->boolean('edit'))
+                    @php
+                        $sections = ['Personal details', 'Language and community', 'Location and career', 'Family and lifestyle', 'Birth details'];
+                        $editing = true;
+                    @endphp
+                    <div class="profile-layout">
+                        <aside class="profile-aside"><h2>Edit my profile</h2><ol class="steps">
+                            @foreach($sections as $index => $section)
+                                <li><a href="/profile?edit=1&amp;step={{ $index + 1 }}" @if($step === $index + 1) aria-current="step" @endif>{{ $section }}</a></li>
+                            @endforeach
+                        </ol></aside>
+                        <section class="form-card">
+                            <h2>{{ $sections[$step - 1] }}</h2>
+                            <p>Saving this section sends your updated profile for staff review.</p>
+                            @include('web.profile-form', compact('step', 'formFields', 'answer', 'editing'))
+                        </section>
+                    </div>
                 @else
                     <section class="dashboard-panel"><h2>{{ ucfirst($profile['status'] ?? 'Profile') }}</h2><p>Your profile code: <strong>{{ $profile['profile_code'] ?? 'Not assigned yet' }}</strong></p><p>Use the settings below to control your profile and preferences.</p></section>
-                    <div class="actions"><a class="button" href="/profile/preferences">Edit partner preferences</a><a class="button button-outline" href="/profile/photos">Manage photos</a><a class="button button-outline" href="/profile/privacy">Privacy settings</a></div>
+                    <div class="actions">@if(($profile['status'] ?? '') === 'approved')<a class="button" href="/profile?edit=1&amp;step=1">Edit my profile</a>@endif<a class="button button-outline" href="/profile/preferences">Edit partner preferences</a><a class="button button-outline" href="/profile/photos">Manage photos</a><a class="button button-outline" href="/profile/privacy">Privacy settings</a></div>
                 @endif
             @elseif($page === 'preferences')
                 @php
@@ -207,6 +285,16 @@
                         <label>Listing visibility <select name="enabled"><option value="1" @selected($profile['search_listing_enabled'] ?? false)>Allow</option><option value="0" @selected(!($profile['search_listing_enabled'] ?? false))>Do not allow</option></select></label>
                         <button class="button" type="submit">Save listing setting</button>
                     </form>
+                    <form class="form-card form-stack" method="post" action="{{ route('web.action', ['action' => 'public-details']) }}">@csrf
+                        <h2>Additional public profile details</h2>
+                        <label>Share my star, rasi, and selected family background on my public profile preview
+                            <select name="enabled" required><option value="0" @selected(!($profile['public_details_enabled'] ?? false))>Do not share</option><option value="1" @selected($profile['public_details_enabled'] ?? false)>Share</option></select>
+                        </label>
+                        <label>Share my caste or community on my public profile preview
+                            <select name="share_community" required><option value="0" @selected(!($profile['public_community_enabled'] ?? false))>Do not share</option><option value="1" @selected($profile['public_community_enabled'] ?? false)>Share</option></select>
+                        </label>
+                        <button class="button" type="submit">Save public details setting</button>
+                    </form>
                     <form class="form-card form-stack" method="post" action="{{ route('web.action', ['action' => 'visitor-settings']) }}">@csrf
                         <h2>Visitor history</h2><label>Show my visits to other members <select name="share_visits"><option value="1">Allow</option><option value="0">Do not allow</option></select></label>
                         <button class="button" type="submit">Save visitor setting</button>
@@ -219,39 +307,85 @@
                 </section>
                 <section class="dashboard-panel"><h2>Account controls</h2><p>Deactivating your profile hides it from discovery until you resume it.</p><form method="post" action="{{ route('web.action', ['action' => 'deactivate']) }}">@csrf<button class="button button-outline" type="submit">Deactivate profile</button></form></section>
             @elseif($page === 'photos')
-                <div class="profile-lists">
-                    <section class="form-card"><h2>Add a profile photo</h2><p>Upload a JPG, PNG or WebP image up to 4 MB. Member-visible photos are reviewed before sharing.</p>
-                        <form class="form-stack" method="post" enctype="multipart/form-data" action="{{ route('web.action', ['action' => 'photo-upload']) }}">@csrf
-                            <label>Photo <input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label>
-                            <label>Visibility <select name="visibility" required><option value="owner">Only me</option><option value="members">Approved members</option></select></label>
-                            <button class="button" type="submit">Upload photo</button>
+                <div class="profile-lists member-photo-manager">
+                    @php
+                        $photoSlots = max(0, \App\Modules\Profile\Photos::MAX_PHOTOS - count($records['photos'] ?? []));
+                    @endphp
+                    <section class="form-card member-photo-uploader">
+                        <div class="member-photo-heading">
+                            <h2>Add profile photos</h2>
+                            <span class="member-photo-slots"><span data-photo-slots>{{ $photoSlots }}</span> of {{ \App\Modules\Profile\Photos::MAX_PHOTOS }} slots open</span>
+                        </div>
+                        @if($photoSlots)
+                        <form class="form-stack" method="post" enctype="multipart/form-data" data-photo-upload="{{ $photoSlots }}" action="{{ route('web.action', ['action' => 'photo-upload']) }}">@csrf
+                            <label class="member-photo-picker">
+                                <x-heroicon-o-photo aria-hidden="true" />
+                                <strong>Choose one or more photos</strong>
+                                <small>JPG, PNG or WebP · up to 4 MB each</small>
+                                <input type="file" name="images[]" accept="image/jpeg,image/png,image/webp" multiple required>
+                            </label>
+                            <div class="member-photo-queue" data-upload-results></div>
+                            <label>Visibility for these photos <select name="visibility" required><option value="owner">Only me</option><option value="members">Approved members</option></select></label>
+                            <button class="button" type="submit">Upload selected photos</button>
+                            <p data-upload-status role="status"></p>
                         </form>
+                        <script src="{{ asset('js/member-upload.js') }}?v=gallery-2" defer></script>
+                        @endif
                     </section>
-                    <section class="dashboard-panel"><h2>Your gallery</h2>
+                    <section class="dashboard-panel member-photo-gallery" data-photo-gallery><h2>Your gallery</h2>
+                        <p>Choose a photo shared with approved members as your primary photo. Pending photos appear on your profile after approval.</p>
+                        <div class="member-photo-grid">
                         @forelse($records['photos'] ?? [] as $photo)
                             <article class="photo-row">
                                 <img class="candidate-photo" src="{{ route('member.photo', ['photo' => $photo['public_id']]) }}" alt="Your profile photo" loading="lazy">
-                                <p>{{ ucfirst($photo['status'] ?? 'private') }} · {{ ucfirst($photo['visibility'] ?? 'owner') }}</p>
+                                <p>{{ ucfirst($photo['status'] ?? 'private') }} · {{ ($photo['visibility'] ?? 'owner') === 'members' ? 'Members' : 'Only me' }}</p>
+                                @if($photo['is_primary'] ?? false)
+                                    <p><strong>Primary photo</strong></p>
+                                @elseif(($photo['visibility'] ?? null) === 'members' && in_array($photo['status'] ?? null, ['approved', 'pending'], true))
+                                    <form method="post" action="{{ route('web.action', ['action' => 'photo-primary']) }}">@csrf<input type="hidden" name="photo_id" value="{{ $photo['public_id'] }}"><button class="button button-outline button-small" type="submit">Make primary</button></form>
+                                @endif
                                 <form method="post" action="{{ route('web.action', ['action' => 'photo-remove']) }}">@csrf @method('DELETE')<input type="hidden" name="photo_id" value="{{ $photo['public_id'] }}"><button class="button button-outline button-small" type="submit">Remove</button></form>
                             </article>
                         @empty<p>No photos uploaded yet.</p>@endforelse
+                        </div>
                     </section>
                 </div>
             @elseif(in_array($page, ['discover', 'matches', 'city'], true))
                 @if($page === 'discover')
-                    <form class="filters" method="get" action="/discover" aria-label="Filter profiles">
-                        <label>City <input name="city" value="{{ request('city') }}" maxlength="80"></label>
-                        <label>Minimum age <input type="number" name="age_min" min="21" max="120" value="{{ request('age_min') }}"></label>
-                        <label>Maximum age <input type="number" name="age_max" min="21" max="120" value="{{ request('age_max') }}"></label>
-                        <label>Mother tongue <input name="mother_tongue" value="{{ request('mother_tongue') }}" maxlength="60"></label>
-                        <label>Education <input name="education" value="{{ request('education') }}" maxlength="100"></label>
-                        <button class="button" type="submit">Search profiles</button>
-                    </form>
-                    <form class="inline-form" method="post" action="{{ route('web.action', ['action' => 'saved-search']) }}">@csrf
-                        <input type="hidden" name="label" value="My profile search">
-                        @foreach(request()->only(['city', 'age_min', 'age_max', 'mother_tongue', 'education']) as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
-                        <button class="button button-outline button-small" type="submit">Save this search</button>
-                    </form>
+                    @if($own = data_get($apiData, 'results.own_profile'))
+                        <section class="discover-own-profile" aria-labelledby="discover-own-title">
+                            @if(!empty($own['photo']))
+                                <img src="{{ route('member.photo', ['photo' => $own['photo']]) }}" alt="" class="discover-own-avatar">
+                            @else
+                                <span class="discover-own-avatar" aria-hidden="true">{{ mb_substr($own['name'] ?: 'M', 0, 1) }}</span>
+                            @endif
+                            <div>
+                                <h2 id="discover-own-title">Your profile</h2>
+                                @if($own['name'])<strong translate="no">{{ $own['name'] }}</strong>@endif
+                                @if($own['profile_code'])<p translate="no">{{ $own['profile_code'] }}</p>@endif
+                            </div>
+                            <a class="button button-outline button-small" href="/profile">View or edit my profile</a>
+                        </section>
+                    @endif
+                    <section class="discover-filter-panel" aria-labelledby="discover-filters-title">
+                        <h2 id="discover-filters-title"><x-heroicon-o-adjustments-horizontal aria-hidden="true" /> Filter profiles</h2>
+                        <form class="filters discover-filters" id="discover-filter-form" method="get" action="/discover" aria-labelledby="discover-filters-title">
+                            <label>City <input name="city" value="{{ request('city') }}" maxlength="80"></label>
+                            <label>Minimum age <input type="number" name="age_min" min="21" max="120" value="{{ request('age_min') }}"></label>
+                            <label>Maximum age <input type="number" name="age_max" min="21" max="120" value="{{ request('age_max') }}"></label>
+                            <label>Mother tongue <input name="mother_tongue" value="{{ request('mother_tongue') }}" maxlength="60"></label>
+                            <label>Education <input name="education" value="{{ request('education') }}" maxlength="100"></label>
+                        </form>
+                        <div class="discover-filter-actions">
+                            <button class="button button-small" type="submit" form="discover-filter-form">Search profiles</button>
+                            <form method="post" action="{{ route('web.action', ['action' => 'saved-search']) }}">
+                                @csrf
+                                <input type="hidden" name="label" value="My profile search">
+                                @foreach(request()->only(['city', 'age_min', 'age_max', 'mother_tongue', 'education']) as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
+                                <button class="button button-outline button-small" type="submit">Save this search</button>
+                            </form>
+                        </div>
+                    </section>
                 @endif
                 @if($page === 'city')
                     <p>Explore a limited preview for {{ $cityName }}. Sign in to view full profiles and connect.</p>
@@ -269,9 +403,9 @@
                     @endphp
                     @if($page === 'matches')<p>Suggested profiles are based on your profile and preferences. <a href="/discover">Adjust your search</a>.</p>@endif
                     @if($candidateRows)
-                        <div class="result-grid">
+                        <div class="result-grid profile-results">
                             @foreach($candidateRows as $candidate)
-                                @include('web.profile-card', ['candidate' => $candidate['profile'] ?? $candidate, 'isMemberCard' => true])
+                                @include('web.profile-card', ['candidate' => $candidate['profile'] ?? $candidate, 'isMemberCard' => true, 'isPreviewLayout' => true])
                             @endforeach
                         </div>
                     @else
@@ -279,31 +413,29 @@
                     @endif
                 @endif
             @elseif($page === 'profile-detail')
-                @php
-                    $detail = $profile['detail'] ?? [];
-                @endphp
-                <section class="profile-header-card">
-                    <p class="eyebrow">{{ $profile['profile_code'] ?? 'Member profile' }}</p>
-                    <h2>{{ $profile['name'] ?? 'Member' }}</h2>
-                    <p>{{ $profile['age'] ?? '' }} {{ isset($profile['age']) ? 'years · ' : '' }}{{ $profile['city'] ?? '' }}</p>
-                    <p>{{ $profile['education'] ?? '' }} {{ $profile['occupation'] ?? '' }}</p>
-                    <div class="profile-actions">
-                        <form method="post" action="{{ route('web.action', ['action' => 'interest']) }}">@csrf<input type="hidden" name="profile_id" value="{{ $profile['id'] ?? $itemId }}"><button class="button" type="submit">Send interest</button></form>
-                        <form method="post" action="{{ route('web.action', ['action' => 'shortlist-add']) }}">@csrf<input type="hidden" name="profile_id" value="{{ $profile['id'] ?? $itemId }}"><button class="button button-outline" type="submit">Add to shortlist</button></form>
-                        <a class="text-link" href="/report/{{ $profile['id'] ?? $itemId }}">Report profile</a>
-                    </div>
-                </section>
-                @foreach($detail as $section => $fields)
-                    @if(is_array($fields) && $fields)<section class="dashboard-panel"><h2>{{ ucfirst($section) }}</h2><dl class="review">
-                        @foreach($fields as $label => $value)@if(is_scalar($value) && filled($value))<dt>{{ ucwords(str_replace('_', ' ', $label)) }}</dt><dd>{{ $value }}</dd>@endif @endforeach
-                    </dl></section>@endif
-                @endforeach
+                @include('web.member-profile-detail')
             @elseif($page === 'report')
-                <section class="form-card"><p>Use this form to report impersonation, harassment, payment requests or other concerns. Reports are confidential.</p>
-                    <form class="form-stack" method="post" action="{{ route('web.action', ['action' => 'report']) }}">@csrf
+                <section class="report-card form-card">
+                    <div class="report-card-intro">
+                        <x-heroicon-o-shield-check aria-hidden="true" />
+                        <div><h2>Confidential report</h2><p>Tell our safety team what happened. Your report is confidential.</p></div>
+                    </div>
+                    <form class="form-stack" method="post" action="{{ route('web.action', ['action' => 'report']) }}">
+                        @csrf
                         <input type="hidden" name="profile_id" value="{{ $itemId }}">
-                        <label>Reason <select name="reason" required><option value="">Choose a reason</option><option value="impersonation">Impersonation</option><option value="harassment">Harassment</option><option value="payment_request">Payment request</option><option value="inappropriate_content">Inappropriate content</option><option value="other">Other</option></select></label>
-                        <label>Details <textarea name="details" maxlength="1500" rows="5"></textarea></label><button class="button" type="submit">Submit report</button>
+                        <label>Reason
+                            <select name="reason" required>
+                                <option value="">Choose a reason</option>
+                                @foreach(['impersonation' => 'Impersonation', 'harassment' => 'Harassment', 'payment_request' => 'Payment request', 'inappropriate_content' => 'Inappropriate content', 'other' => 'Other'] as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('reason') === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label>Details (optional) <textarea name="details" maxlength="1500" rows="5">{{ old('details') }}</textarea></label>
+                        <div class="report-card-actions">
+                            <button class="button" type="submit">Submit report</button>
+                            <a class="text-link" href="{{ url('/profiles/'.$itemId) }}">Back to profile</a>
+                        </div>
                     </form>
                 </section>
             @elseif($page === 'interests')
@@ -350,6 +482,10 @@
                     </div>
                 @endif
             @elseif($page === 'notifications')
+                <form class="inline-form" method="post" action="{{ route('member.verify.resend') }}">
+                    @csrf
+                    <button class="button button-outline button-small" type="submit">Resend email verification</button>
+                </form>
                 @if($records['notifications'] ?? [])
                     <form class="inline-form" method="post" action="{{ route('web.action', ['action' => 'notification-read-all']) }}">@csrf<button class="button button-outline button-small" type="submit">Mark all as read</button></form>
                     @foreach($records['notifications'] as $notification)<article class="dashboard-panel"><p>{{ ucwords(str_replace('_', ' ', $notification['kind'] ?? 'Update')) }}</p><small>{{ $notification['created_at'] ?? '' }}</small></article>@endforeach
@@ -363,32 +499,103 @@
                     $products = $page === 'billing'
                         ? ($records['plans'] ?? data_get($apiData, 'plans.data', []))
                         : ($records['packages'] ?? data_get($apiData, 'packages.data', []));
+                    $paymentKind = $page === 'billing' ? 'membership' : 'boost';
+                    $cashfreeOrder = request()->query('cashfree_order');
+                    $canOrder = data_get($apiData, 'orders.can_order');
+                    $phonePeQr = $canOrder && data_get($apiData, 'orders.phonepe_qr_enabled');
+                    $transferInstructions = data_get($apiData, 'orders.transfer_instructions');
+                    $membership = data_get($apiData, 'orders.membership');
+                    $hasUpgrade = $page === 'billing' && $membership && $canOrder
+                        && ($phonePeQr || filled($transferInstructions) || data_get($apiData, 'orders.cashfree_enabled'))
+                        && collect($products)->contains(fn ($plan) => ($plan['available'] ?? true)
+                            && ($plan['amount_minor'] ?? 0) > $membership['amount_minor']);
+                    $formatExpiry = fn ($date) => \Carbon\CarbonImmutable::parse($date)->setTimezone('Asia/Kolkata')->format('d M Y, g:i A').' IST';
                 @endphp
-                @if($page === 'billing' && data_get($apiData, 'orders.membership'))
-                    <section class="dashboard-panel"><h2>Current membership</h2><p>{{ data_get($apiData, 'orders.membership.name') }}</p><p>{{ data_get($apiData, 'orders.membership.contact_remaining') }} contact credits remaining</p></section>
+                @if($page === 'billing' && is_string($cashfreeOrder) && \Illuminate\Support\Str::isUlid($cashfreeOrder))
+                    <section class="dashboard-panel">
+                        <h2>Check payment status</h2>
+                        <form method="post" action="{{ route('web.action', ['action' => 'cashfree-confirm']) }}">
+                            @csrf
+                            <input type="hidden" name="order" value="{{ $cashfreeOrder }}">
+                            <button class="button" type="submit">Check payment status</button>
+                        </form>
+                    </section>
+                @endif
+                @if($page === 'billing' && $membership)
+                    <section class="billing-membership" aria-label="Current membership">
+                        <div><p>Current membership</p><h2>{{ $membership['name'] }}</h2></div>
+                        @if($hasUpgrade)<a class="button button-small" href="#membership-plans">Upgrade membership</a>@endif
+                        <dl>
+                            <div><dt>Contact credits remaining</dt><dd>{{ $membership['contact_remaining'] }}</dd></div>
+                            <div><dt>Boost credits remaining</dt><dd>{{ $membership['boost_remaining'] }}</dd></div>
+                            @if(!empty($membership['ends_at']))<div><dt>Expires</dt><dd>{{ $formatExpiry($membership['ends_at']) }}</dd></div>@endif
+                        </dl>
+                        @if($hasUpgrade)<p class="billing-upgrade-note">Unused membership time, contact credits, and boost credits carry forward when your upgrade is verified before this plan expires.</p>@endif
+                    </section>
                 @endif
                 @if($page === 'boosts')
                     <section class="dashboard-panel"><h2>Your boosts</h2>
                         @forelse($records['boosts'] ?? [] as $boost)
                             <p>{{ $boost['name'] ?? 'Profile boost' }} · {{ ucfirst($boost['state'] ?? 'available') }}</p>
+                            @if(($boost['state'] ?? null) === 'available')
+                                <form class="inline-form" method="post" action="{{ route('web.action', ['action' => 'boost-schedule']) }}">
+                                    @csrf
+                                    <input type="hidden" name="boost_id" value="{{ $boost['id'] }}">
+                                    <label>Start time (IST, optional) <input type="datetime-local" name="start_ist"></label>
+                                    <button class="button button-small" type="submit">Activate or schedule boost</button>
+                                </form>
+                            @endif
                         @empty<p>No boosts on your account yet.</p>@endforelse
                     </section>
                 @endif
                 @if(is_array($products) && $products)
-                    <div class="plans-grid">
+                    <div class="plans-grid" @if($page === 'billing') id="membership-plans" @endif>
                         @foreach($products as $product)
+                            @php
+                                $slug = $product['slug'] ?? $product['product_slug'] ?? '';
+                                $paidProduct = ($product['amount_minor'] ?? 0) > 0;
+                                $available = $product['available'] ?? true;
+                                $isUpgrade = $hasUpgrade && $available && ($product['amount_minor'] ?? 0) > $membership['amount_minor'];
+                                $retryId = old('kind') === $paymentKind && old('product') === $slug ? old('client_id') : null;
+                            @endphp
                             <article class="plan-card"><div class="plan-heading"><h2>{{ $product['name'] ?? $product['label'] ?? 'Membership option' }}</h2><p>{{ isset($product['amount_minor']) ? '₹'.number_format($product['amount_minor'] / 100, 0) : ($product['price_rupees'] ?? $product['price'] ?? '') }}</p></div>
-                                <dl class="plan-details">@foreach($product as $key => $value)@if(is_scalar($value) && !in_array($key, ['name','label','price','price_rupees','slug','product_slug'], true))<div><dt>{{ ucwords(str_replace('_', ' ', $key)) }}</dt><dd>{{ $value }}</dd></div>@endif @endforeach</dl>
-                                @if(($product['amount_minor'] ?? 0) > 0 && !empty(data_get($apiData, 'orders.transfer_instructions')) && ($product['available'] ?? true))
-                                    <form class="plan-action form-stack" method="post" action="{{ route('web.action', ['action' => 'offline-order']) }}">@csrf
-                                        <input type="hidden" name="kind" value="{{ $page === 'billing' ? 'membership' : 'boost' }}">
-                                        <input type="hidden" name="product" value="{{ $product['slug'] ?? $product['product_slug'] ?? '' }}">
-                                        <label>Transaction reference <input name="reference" minlength="6" maxlength="80" required></label>
-                                        <button class="button" type="submit">Submit payment for review</button>
+                                <dl class="plan-details">
+                                    @foreach($product as $key => $value)
+                                        @if(is_scalar($value) && !in_array($key, ['name', 'label', 'price', 'price_rupees', 'slug', 'product_slug', 'amount_minor', 'available'], true))
+                                            @if($page === 'billing' && $key === 'duration_hours')
+                                                <div><dt>Duration</dt><dd>{{ rtrim(rtrim(number_format($value / 24, 2, '.', ''), '0'), '.') }} {{ $value == 24 ? 'day' : 'days' }}</dd></div>
+                                            @else
+                                                <div><dt>{{ ucwords(str_replace('_', ' ', $key)) }}</dt><dd @class(['boost-description' => $page === 'boosts' && $key === 'description'])>{{ $value }}</dd></div>
+                                            @endif
+                                        @endif
+                                    @endforeach
+                                </dl>
+                                @if($paidProduct && $available && $canOrder && data_get($apiData, 'orders.cashfree_enabled'))
+                                    <form class="plan-action form-stack" method="post" action="{{ route('web.action', ['action' => 'cashfree-checkout']) }}">
+                                        @csrf
+                                        <input type="hidden" name="kind" value="{{ $paymentKind }}">
+                                        <input type="hidden" name="product" value="{{ $slug }}">
+                                        <input type="hidden" name="client_id" value="{{ is_string($retryId) && \Illuminate\Support\Str::isUuid($retryId) ? $retryId : \Illuminate\Support\Str::uuid() }}">
+                                        <label>Mobile number <input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" maxlength="10" required></label>
+                                        <button class="button" type="submit">{{ $isUpgrade ? 'Upgrade with Cashfree' : 'Pay with Cashfree' }}</button>
                                     </form>
-                                @elseif(($product['amount_minor'] ?? 0) > 0 && ($product['available'] ?? true))
+                                @endif
+                                @if($paidProduct && $available && $phonePeQr)
+                                    <a class="button button-outline plan-action" href="{{ route('web.payment.upi', ['kind' => $paymentKind, 'product' => $slug]) }}">{{ $isUpgrade ? 'Upgrade · Pay by UPI' : 'Choose package · Pay by UPI' }}</a>
+                                @elseif($paidProduct && $available && $canOrder && filled($transferInstructions))
+                                    <form class="plan-action form-stack" method="post" action="{{ route('web.action', ['action' => 'offline-order']) }}">@csrf
+                                        <input type="hidden" name="kind" value="{{ $paymentKind }}">
+                                        <input type="hidden" name="product" value="{{ $slug }}">
+                                        <label>Transaction reference <input name="reference" minlength="6" maxlength="80" required></label>
+                                        <button class="button" type="submit">{{ $isUpgrade ? 'Submit upgrade payment' : 'Submit payment for review' }}</button>
+                                    </form>
+                                @elseif(! $available)
+                                    <p class="plan-action">Currently unavailable</p>
+                                @elseif($paidProduct && ! $canOrder)
+                                    <p class="plan-action">Available after profile approval.</p>
+                                @elseif($paidProduct && ! data_get($apiData, 'orders.cashfree_enabled'))
                                     <p class="plan-action">Payment instructions are not configured. <a href="/support">Contact support</a>.</p>
-                                @else
+                                @elseif(! $paidProduct)
                                     <p class="plan-action">Included at no charge</p>
                                 @endif
                             </article>
@@ -399,16 +606,32 @@
                     <section class="billing-section"><h2>Payment instructions</h2><p class="transfer-details">{{ data_get($apiData, 'orders.transfer_instructions') }}</p><p>After you pay, submit the transaction reference with the option above. Activation follows payment review.</p></section>
                 @endif
                 @if($page === 'billing')
-                    <section class="billing-section"><h2>Recent orders</h2>
-                        @forelse(data_get($apiData, 'orders.orders', []) as $order)<article class="dashboard-panel"><p>{{ ucfirst($order['kind'] ?? 'Order') }} · {{ ucfirst($order['status'] ?? 'pending') }}</p><p>{{ $order['product_name'] ?? $order['product_slug'] ?? '' }}</p></article>@empty<p>No orders yet.</p>@endforelse
+                    <section class="billing-section billing-panel billing-recent" aria-labelledby="billing-recent-title">
+                        <h2 id="billing-recent-title">Recent orders</h2>
+                        <ul class="billing-orders">
+                            @forelse(data_get($apiData, 'orders.orders', []) as $order)
+                                <li>
+                                    <div class="billing-order-main">
+                                        <h3>{{ $order['product_name'] ?? $order['product_slug'] }}</h3>
+                                        <span class="billing-order-status" data-status="{{ $order['status'] }}">{{ ucfirst($order['status']) }}</span>
+                                    </div>
+                                    <div class="billing-order-meta">
+                                        <p>{{ ucfirst($order['kind']) }} · ₹{{ number_format($order['amount_minor'] / 100, $order['amount_minor'] % 100 ? 2 : 0) }}</p>
+                                        @if(!empty($order['package_expires_at']))
+                                            <p class="billing-order-expiry">Expiry · {{ $formatExpiry($order['package_expires_at']) }}</p>
+                                        @elseif($order['status'] === 'paid' && $order['kind'] === 'boost')
+                                            <p>Expiry set when boost is scheduled</p>
+                                        @endif
+                                    </div>
+                                </li>
+                            @empty
+                                <li><p>No orders yet.</p></li>
+                            @endforelse
+                        </ul>
                     </section>
                 @endif
             @elseif($page === 'support')
-                <section class="form-card"><h2>Contact member support</h2><form class="form-stack" method="post" action="{{ route('web.action', ['action' => 'ticket']) }}">@csrf
-                    <label>Topic <select name="topic" required><option value="general">General</option><option value="account">Account</option><option value="billing">Billing</option><option value="safety">Safety</option></select></label>
-                    <label>Subject <input name="subject" maxlength="100" required></label><label>Details <textarea name="body" maxlength="3000" rows="5" required></textarea></label><button class="button" type="submit">Send support request</button>
-                </form></section>
-                @foreach($records['tickets'] ?? [] as $ticket)<article class="dashboard-panel"><h2>{{ $ticket['subject'] ?? 'Support request' }}</h2><p>{{ ucfirst($ticket['status'] ?? 'open') }}</p></article>@endforeach
+                @include('web.support-chat', ['guest' => false, 'tickets' => $records['tickets'] ?? []])
             @elseif($page === 'assisted')
                 <section class="dashboard-panel"><h2>Personal matchmaking support</h2><p>Ask our relationship team to help you with profile guidance and curated introductions. You control your consent and can withdraw at any time.</p>
                     @if(data_get($apiData, 'assisted.consented'))

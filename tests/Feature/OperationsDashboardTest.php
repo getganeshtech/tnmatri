@@ -35,7 +35,9 @@ class OperationsDashboardTest extends TestCase
         }
         $this->signInStaff($brand, 'brand_admin');
 
-        Livewire::test(OperationsDashboard::class)->assertSee('Operations dashboard')->assertSee('Verified gross sales')->assertSee('Upcoming bookings');
+        Livewire::test(OperationsDashboard::class)
+            ->assertSeeInOrder(['Operations dashboard', 'Overview', 'Verified gross sales', 'Upcoming bookings', 'Activity Trends', 'Chart period (IST)'])
+            ->set('filters.period', '7')->assertSet('filters.period', '7')->assertHasNoErrors();
         $widget = new class extends MemberActivityChart
         {
             public function chartData(): array

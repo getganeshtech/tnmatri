@@ -38,6 +38,7 @@ class StaffActivityResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
+            \Filament\Tables\Columns\TextColumn::make('serial')->label('Sl. no.')->rowIndex(),
             TextColumn::make('action')->label('Action')->searchable()
                 ->formatStateUsing(fn (string $state) => Str::headline(str_replace('.', ' ', $state))),
             TextColumn::make('actor.name')->label('Staff member'),

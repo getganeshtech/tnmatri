@@ -30,6 +30,7 @@ class EmailSubscriptionResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
+            \Filament\Tables\Columns\TextColumn::make('serial')->label('Sl. no.')->rowIndex(),
             TextColumn::make('email')->label('Email address')->searchable()->copyable(),
             TextColumn::make('subscribed_at')->label('Subscribed at (IST)')->dateTime(timezone: 'Asia/Kolkata')->sortable(),
         ])->defaultSort('subscribed_at', 'desc')

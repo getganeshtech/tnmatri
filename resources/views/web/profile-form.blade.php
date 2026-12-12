@@ -24,11 +24,13 @@
         @endif
     @endforeach
     <div class="profile-form-actions">
-        @if($step > 1)
+        @if($editing ?? false)
+            <a class="button button-outline" href="/profile">Back</a>
+        @elseif($step > 1)
             <a class="button button-outline" href="/profile?step={{ $step - 1 }}">Back</a>
         @else
             <a class="button button-outline" href="/dashboard">Back</a>
         @endif
-        <button class="button" type="submit">{{ $step === 8 ? 'Submit profile for review' : 'Save and continue' }}</button>
+        <button class="button" type="submit">{{ ($editing ?? false) ? 'Save changes for review' : ($step === 8 ? 'Submit profile for review' : 'Save and continue') }}</button>
     </div>
 </form>

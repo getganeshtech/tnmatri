@@ -6,6 +6,7 @@ use App\Filament\Pages\EditStaffProfile;
 use App\Filament\Pages\MailSettingsPage;
 use App\Filament\Pages\OperationsDashboard;
 use App\Filament\Pages\OtpSettingsPage;
+use App\Filament\Pages\StaffLogin;
 use App\Filament\Resources\EventBookingResource;
 use App\Filament\Resources\EmailSubscriptionResource;
 use App\Filament\Resources\HeroBannerResource;
@@ -59,7 +60,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('moderation')
             ->path('admin')
             ->brandName('Matrimony Staff')
-            ->colors(['primary' => Color::hex('#602544')])
+            ->colors(['primary' => Color::hex('#2563eb')])
             ->renderHook(PanelsRenderHook::HEAD_START,
                 fn () => new HtmlString('<meta name="robots" content="noindex, nofollow">'),
                 scopes: [ViewProfile::class, PrintProfile::class])
@@ -67,10 +68,16 @@ class AdminPanelProvider extends PanelProvider
                 fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('css/admin-profile.css')).'">'),
                 scopes: [ViewProfile::class, PrintProfile::class])
             ->renderHook(PanelsRenderHook::STYLES_AFTER,
-                fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('css/admin.css')).'">'))
+                fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('css/admin.css')).'?v=crm-2">'))
+            ->renderHook(PanelsRenderHook::STYLES_AFTER,
+                fn () => new HtmlString('<link rel="stylesheet" href="'.e(asset('css/admin-login.css')).'?v=2">'),
+                scopes: [StaffLogin::class])
+            ->globalSearchKeyBindings(['ctrl+k', 'meta+k'])
+            ->globalSearchDebounce('300ms')
+            ->sidebarWidth('16rem')
             ->sidebarCollapsibleOnDesktop()
             ->maxContentWidth(Width::Full)
-            ->navigationGroups(['Members & safety', 'Commerce', 'Client services', 'Website', 'Administration'])
+            ->navigationGroups(['Members & safety', 'Sales', 'Reports', 'Client services', 'Website', 'Administration'])
             ->navigationItems([
                 NavigationItem::make('Visit site')->group('Website')->icon('heroicon-o-arrow-top-right-on-square')
                     ->sort(100)->url(fn () => $this->frontendUrl(), shouldOpenInNewTab: true)
@@ -79,22 +86,32 @@ class AdminPanelProvider extends PanelProvider
                     ->sort(1)->url(fn () => Filament::getProfileUrl())
                     ->visible(fn () => Filament::auth()->check() && Filament::getProfileUrl() !== null),
             ])
-            ->login()
+            ->login(StaffLogin::class)
             ->profile(EditStaffProfile::class)
             ->authGuard('staff')
             ->multiFactorAuthentication([AppAuthentication::make()->codeWindow(1)], isRequired: true)
             ->authenticatedRoutes(function (Panel $panel): void {
+                Route::get('/event-bookings/{reference}/quotation', [EventBookingResource::class, 'quotation'])
+                    ->whereUlid('reference')->name('events.quotation')->middleware($panel->getMultiFactorAuthenticationRequiredMiddleware());
+                Route::get('/review-photo/{photo}', [\App\Modules\Profile\Photos::class, 'staffPreview'])
+                    ->whereUlid('photo')->name('review-photo')->middleware($panel->getMultiFactorAuthenticationRequiredMiddleware());
                 Route::get('/profile-directory/{code}/biodata.pdf', [BiodataDownload::class, 'staff'])
                     ->where('code', 'TN-MAT-[0-9]{8}')->name('biodata.download')
                     ->middleware([$panel->getMultiFactorAuthenticationRequiredMiddleware(), 'throttle:6,1,staff-biodata:']);
+                Route::get('/invoices/{invoice}/preview', [\App\Filament\Resources\InvoiceResource::class, 'preview'])
+                    ->whereNumber('invoice')->name('invoice.preview')->middleware($panel->getMultiFactorAuthenticationRequiredMiddleware());
             })
             ->resources([
-                ProfileDirectoryResource::class, ProfileResource::class, PhotoResource::class, ReportResource::class,
-                OrderLedgerResource::class, OfflineOrderResource::class, ManualPaymentRequestResource::class, TicketResource::class, LeadResource::class,
+                ProfileDirectoryResource::class, \App\Filament\Resources\MemberDirectoryResource::class, ProfileResource::class, PhotoResource::class, ReportResource::class,
+                OrderLedgerResource::class, \App\Filament\Resources\InvoiceResource::class, OfflineOrderResource::class, ManualPaymentRequestResource::class, TicketResource::class, LeadResource::class,
                 EventBookingResource::class, HeroBannerResource::class, StaffActivityResource::class, StaffUserResource::class,
+                \App\Filament\Resources\SalesReportResource::class,
                 EmailSubscriptionResource::class,
+                \App\Filament\Resources\MailChannelResource::class,
+                \App\Filament\Resources\AstrologyRequestResource::class,
             ])
-            ->pages([OperationsDashboard::class, MailSettingsPage::class, OtpSettingsPage::class])
+            ->pages([OperationsDashboard::class, MailSettingsPage::class, OtpSettingsPage::class,
+                \App\Filament\Pages\PlanPackage::class, \App\Filament\Pages\BoosterPackage::class])
             ->widgets([BrandOverview::class, MemberActivityChart::class, VerifiedSalesChart::class, EventActivityChart::class, RecentStaffActivity::class])
             ->middleware([
                 EncryptCookies::class,

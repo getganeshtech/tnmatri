@@ -1,7 +1,39 @@
 @extends('web.layout')
 
-@section('title', 'Tamil Matrimony | Meaningful matches with care')
-@section('description', 'Create a thoughtful matrimony profile, discover compatible people and connect at your own pace.')
+@php
+    $isIndianBrand = config('matrimony.brand') === 'indianmatrimony';
+    $siteName = $isIndianBrand ? 'Indian Matrimony' : 'Tamizhan Matrimony';
+    $homeTitle = $siteName.($isIndianBrand ? ' | Find a Life Partner' : ' | Tamil Matrimony');
+    $homeDescription = $isIndianBrand
+        ? 'Indian Matrimony is a matchmaking service with profile reviews, privacy controls and membership options.'
+        : 'Tamizhan Matrimony helps Tamil singles in India and abroad find a life partner. Create a free profile, browse approved previews and choose what to share.';
+    $homeUrl = rtrim(config('app.url'), '/').'/';
+    $websiteSchema = [
+        '@context' => 'https://schema.org',
+        '@type' => 'WebSite',
+        'name' => $siteName,
+        'url' => $homeUrl,
+        'description' => $homeDescription,
+        'publisher' => [
+            '@type' => 'Organization',
+            'name' => $siteName,
+            'url' => $homeUrl,
+        ],
+    ];
+@endphp
+@section('title', $homeTitle)
+@section('description', $homeDescription)
+
+@section('metadata')
+    <link rel="canonical" href="{{ $homeUrl }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ $siteName }}">
+    <meta property="og:title" content="{{ $homeTitle }}">
+    <meta property="og:description" content="{{ $homeDescription }}">
+    <meta property="og:url" content="{{ $homeUrl }}">
+    <meta property="og:image" content="{{ $homeUrl }}matrimony-courtyard.webp">
+    <script type="application/ld+json">{!! Illuminate\Support\Js::encode($websiteSchema) !!}</script>
+@endsection
 
 @section('content')
     @php
@@ -15,9 +47,12 @@
     <section class="home-hero">
         <div class="shell hero-grid">
             <div class="hero-slider">
-                <img class="hero-image" src="{{ asset('matrimony-courtyard.webp') }}" alt="" fetchpriority="high">
+                <img class="hero-image" src="{{ asset('matrimony-courtyard.webp') }}?v=1"
+                    srcset="{{ asset('matrimony-courtyard-480.webp') }}?v=1 480w, {{ asset('matrimony-courtyard-720.webp') }}?v=1 720w, {{ asset('matrimony-courtyard.webp') }}?v=1 1440w"
+                    sizes="(max-width: 680px) calc(100vw - 2rem), (max-width: 840px) calc(100vw - 21.5rem), (max-width: 1208px) calc(97.4vw - 22rem), 824px"
+                    width="1440" height="960" alt="" fetchpriority="high">
                 <div class="hero-copy">
-                    <p class="eyebrow">Thoughtful connections, rooted in Tamil Nadu</p>
+                    <p class="eyebrow">{{ $siteName }}</p>
                     <h1>{{ $hero['title'] ?? 'Meet someone who feels right for your life.' }}</h1>
                     <p>{{ $hero['description'] ?? 'Share what matters to you, explore compatible profiles and take each conversation at your own pace.' }}</p>
                     <div class="actions">
@@ -95,6 +130,29 @@
         </div>
     </section>
 
+    <section class="popular-services" aria-labelledby="popular-services-title">
+        <div class="shell">
+            <h2 id="popular-services-title">Our Popular Services</h2>
+            <div class="popular-services-grid">
+                @foreach([
+                    ['matrimony-couple.webp', 'By mother tongue', 'Set your preferred languages to find someone you can connect with naturally.', '/profile/preferences', 'Set language preferences'],
+                    ['event-quote-promo.webp', 'Community and traditions', 'Share the language, faith and traditions that matter to you in your profile.', '/profile?edit=1&step=2', 'Update your profile'],
+                    ['matrimony-courtyard.webp', 'By city', 'Browse approved profile previews in Chennai, Coimbatore, Madurai and other cities.', '#browse-by-city', 'Browse cities'],
+                    ['matrimony-newsletter.webp', 'For Tamils living abroad', 'Tell our matchmaking team where you live and what you are looking for.', '/assisted', 'Explore assisted matchmaking'],
+                ] as [$image, $heading, $description, $link, $action])
+                    <article class="popular-service">
+                        <img src="{{ asset($image) }}" width="640" height="360" alt="" loading="lazy" decoding="async">
+                        <div class="popular-service-copy">
+                            <h3>{{ $heading }}</h3>
+                            <p>{{ $description }}</p>
+                            <a class="text-link" href="{{ $link }}">{{ $action }}</a>
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
     <section class="preview-section">
         <div class="shell">
             <div class="preview-showcase-heading">
@@ -117,7 +175,7 @@
                     @if(!empty($profiles[$group]))
                         <div class="preview-grid preview-grid-home">
                             @foreach(array_slice($profiles[$group], 0, 4) as $candidate)
-                                @include('web.profile-card', ['candidate' => $candidate, 'isMemberCard' => false])
+                                @include('web.profile-card', ['candidate' => $candidate, 'isMemberCard' => false, 'isPreviewLayout' => true])
                             @endforeach
                         </div>
                     @else
@@ -129,16 +187,10 @@
     </section>
 
     @php
-        $cityPins = [
-            ['name' => 'Chennai', 'x' => 365, 'y' => 80, 'label_x' => 378, 'label_y' => 74],
-            ['name' => 'Coimbatore', 'x' => 106, 'y' => 235, 'label_x' => 40, 'label_y' => 227],
-            ['name' => 'Madurai', 'x' => 198, 'y' => 326, 'label_x' => 211, 'label_y' => 320],
-            ['name' => 'Tiruchirappalli', 'x' => 248, 'y' => 254, 'label_x' => 261, 'label_y' => 247],
-            ['name' => 'Salem', 'x' => 211, 'y' => 184, 'label_x' => 224, 'label_y' => 177],
-            ['name' => 'Tirunelveli', 'x' => 162, 'y' => 411, 'label_x' => 175, 'label_y' => 405],
-        ];
+        $cityPins = array_filter($cities, fn (array $city) => $city['pin']);
+        $otherCities = array_filter($cities, fn (array $city) => !$city['pin']);
     @endphp
-    <section class="city-section">
+    <section class="city-section" id="browse-by-city">
         <div class="shell city-layout">
             <div class="city-directory">
                 <p class="eyebrow">Across Tamil Nadu</p>
@@ -146,20 +198,32 @@
                 <p>Explore matrimony profiles by city, or create a profile to begin matching.</p>
                 <nav aria-label="Matrimony by city">
                     @foreach($cityPins as $city)
-                        <a href="/matrimony/{{ \Illuminate\Support\Str::slug($city['name']) }}">{{ $city['name'] }}</a>
+                        <a href="{{ $city['href'] }}">{{ $city['name'] }}</a>
                     @endforeach
                 </nav>
+                @if($otherCities)
+                    <h3>More cities</h3>
+                    <nav aria-label="Matrimony in more cities">
+                        @foreach($otherCities as $city)
+                            <a href="{{ $city['href'] }}">{{ $city['name'] }}</a>
+                        @endforeach
+                    </nav>
+                @endif
             </div>
             <figure class="city-map">
                 <svg class="city-map-svg" viewBox="0 0 570 500" role="group" aria-labelledby="city-map-title">
                     <title id="city-map-title">Explore matrimony profiles by Tamil Nadu city</title>
                     <image href="{{ asset('tamil-nadu-map.svg') }}" x="0" y="0" width="570" height="500" aria-hidden="true" />
                     @foreach($cityPins as $city)
-                        <a class="city-pin" href="/matrimony/{{ \Illuminate\Support\Str::slug($city['name']) }}" aria-label="{{ $city['name'] }} matrimony">
-                            <path d="M{{ $city['x'] }} {{ $city['y'] }} L{{ $city['label_x'] }} {{ $city['label_y'] }}" />
-                            <circle class="pin-target" cx="{{ $city['x'] }}" cy="{{ $city['y'] }}" r="12" />
-                            <circle class="pin-dot" cx="{{ $city['x'] }}" cy="{{ $city['y'] }}" r="4.25" />
-                            <text x="{{ $city['label_x'] }}" y="{{ $city['label_y'] }}">{{ $city['name'] }}</text>
+                        @php([$x, $y] = $city['pin'])
+                        <a class="city-pin" href="{{ $city['href'] }}" aria-label="{{ $city['name'] }} matrimony" @if(count($city['pin']) === 2) data-secondary-pin @endif>
+                            <title>{{ $city['name'] }}</title>
+                            @if(isset($city['pin'][2]))
+                                <path d="M{{ $x }} {{ $y }} L{{ $city['pin'][2] }} {{ $city['pin'][3] }}" />
+                            @endif
+                            <circle class="pin-target" cx="{{ $x }}" cy="{{ $y }}" r="{{ isset($city['pin'][2]) ? 12 : 8 }}" />
+                            <circle class="pin-dot" cx="{{ $x }}" cy="{{ $y }}" r="{{ isset($city['pin'][2]) ? 4.25 : 4 }}" />
+                            <text x="{{ $city['pin'][2] ?? $x + 10 }}" y="{{ $city['pin'][3] ?? $y - 7 }}">{{ $city['name'] }}</text>
                         </a>
                     @endforeach
                 </svg>
@@ -175,6 +239,10 @@
             <div><dt>How are profiles reviewed?</dt><dd>Profiles are moderated before they become discoverable to other members.</dd></div>
         </dl>
     </section>
+
+    @unless($isIndianBrand)
+        @include('web.app-download')
+    @endunless
 
     <section class="shell email-signup">
         <div class="email-signup-layout">

@@ -3,12 +3,23 @@
 namespace App\Modules\Search;
 
 use App\Models\User;
+use App\Modules\Matchmaking\BirthOptions;
 use App\Modules\Profile\Profile;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class ProfileDiscovery
 {
+    public function publicProfiles(int $brandId, ?User $viewer = null): Builder
+    {
+        if ($viewer?->brand_id === $brandId) {
+            return $this->visibleTo($viewer);
+        }
+
+        return Profile::query()->where('profiles.brand_id', $brandId)
+            ->where('profiles.status', 'approved')->where('profiles.discoverable', true);
+    }
+
     public function visibleTo(User $viewer): Builder
     {
         return $this->browseFor($this->peers($viewer), $viewer)->where('profiles.discoverable', true);
@@ -50,15 +61,11 @@ class ProfileDiscovery
         ];
     }
 
-    public function preview(int $brandId, ?string $city = null): array
+    public function preview(int $brandId, ?string $city = null, ?User $viewer = null): array
     {
-        $query = Profile::query()
-            ->where('profiles.brand_id', $brandId)
-            ->where('profiles.status', 'approved')
-            ->where('profiles.discoverable', true)
-            ->with('previewPhoto');
+        $query = $this->publicProfiles($brandId, $viewer)->with(['previewPhoto', 'user']);
         if (filled($city)) {
-            $query->whereRaw('LOWER(profiles.city) = ?', [mb_strtolower($city)]);
+            $query->whereRaw('LOWER(TRIM(profiles.city)) = ?', [mb_strtolower(trim($city))]);
         }
         $profiles = $query->orderBy('profiles.id')->get()
             ->map(fn (Profile $profile): array => [
@@ -70,7 +77,6 @@ class ProfileDiscovery
                 'education' => $profile->education,
                 'occupation' => $profile->occupation,
                 'language' => $profile->answers[2]['mother_tongue'] ?? null,
-                'community' => $profile->answers[2]['community'] ?? null,
                 'city' => $profile->city,
                 'photo' => $profile->previewPhoto?->public_id,
                 'online' => $profile->user?->last_active_at?->gt(now()->subMinutes(5)) ?? false,
@@ -86,7 +92,11 @@ class ProfileDiscovery
     {
         $answers = $profile->answers ?? [];
         $card = $this->card($profile);
-        $clean = fn (?string $value) => filled($value) ? $value : null;
+        $clean = function (string|array|null $value): ?string {
+            $value = is_array($value) ? implode(', ', array_filter($value, 'is_string')) : $value;
+
+            return filled($value) ? $value : null;
+        };
 
         return $card + [
             'detail' => [
@@ -117,6 +127,9 @@ class ProfileDiscovery
                 'birth' => [
                     'birth_time' => $clean($answers[5]['birth_time'] ?? null),
                     'birth_city' => $clean($answers[5]['birth_city'] ?? null),
+                    'rasi' => BirthOptions::RASIS[$answers[5]['rasi'] ?? -1] ?? null,
+                    'nakshatra' => BirthOptions::STARS[$answers[5]['nakshatra'] ?? -1] ?? null,
+                    'padham' => BirthOptions::PADAMS[$answers[5]['nakshatra_pada'] ?? 0] ?? null,
                 ],
             ],
         ];

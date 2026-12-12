@@ -75,6 +75,7 @@ class EventBookingResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
+            \Filament\Tables\Columns\TextColumn::make('serial')->label('Sl. no.')->rowIndex(),
             TextColumn::make('public_id')->label('Reference')->searchable()->copyable(),
             TextColumn::make('kind')->label('Event')->formatStateUsing(fn (string $state): string => EventBooking::KINDS[$state]),
             TextColumn::make('city')->searchable(),
@@ -89,17 +90,43 @@ class EventBookingResource extends Resource
         ])->defaultSort('created_at', 'desc')->filters([
             SelectFilter::make('status')->options(EventBooking::STATUSES),
             SelectFilter::make('kind')->label('Event type')->options(EventBooking::KINDS),
+            Filter::make('event_window')->schema([DatePicker::make('from'), DatePicker::make('to')])
+                ->query(fn (Builder $query, array $data) => $query
+                    ->when($data['from'] ?? null, fn ($query, $day) => $query->where('event_date', '>=', $day))
+                    ->when($data['to'] ?? null, fn ($query, $day) => $query->where('event_date', '<=', $day))),
             Filter::make('upcoming')->label('Upcoming confirmed bookings')->query(fn (Builder $query) => $query
                 ->where('status', 'booked')->where('event_date', '>=', now('Asia/Kolkata')->toDateString())),
         ])->recordActions(ActionGroup::make([
             ViewAction::make()->label('View enquiry'),
             EditAction::make()->label('Manage booking')->using(fn (EventBooking $record, array $data): EventBooking => app(BookingWorkflow::class)->update(Filament::auth()->user(), $record, $data)),
+            Action::make('quote')->label('Prepare quotation')->visible(fn (EventBooking $record) => in_array('quoted', $record->nextStatuses(), true))
+                ->fillForm(fn (EventBooking $record) => $record->only(['quote_rupees', 'quote_notes']))
+                ->schema([
+                    TextInput::make('quote_rupees')->label('Quoted amount')->prefix('₹')->required()->integer()->minValue(1)->maxValue(100000000),
+                    Textarea::make('quote_notes')->label('Scope and terms')->maxLength(3000),
+                ])->action(function (EventBooking $record, array $data): void {
+                    app(BookingWorkflow::class)->update(Filament::auth()->user(), $record, $data + ['status' => 'quoted']);
+                    Notification::make()->title('Quotation saved')->success()->send();
+                }),
+            Action::make('quote_history')->label('View quotation history')->visible(fn (EventBooking $record) => $record->quote_rupees || $record->quotations_exists)
+                ->modalContent(fn (EventBooking $record) => view('filament.services.quotations', ['booking' => $record->load('quotations')]))->modalSubmitAction(false),
+            Action::make('print_quote')->label('Print / save quotation')->visible(fn (EventBooking $record) => (int) $record->quote_rupees > 0)
+                ->url(fn (EventBooking $record) => route('filament.moderation.events.quotation', ['reference' => $record->public_id]))->openUrlInNewTab(),
             self::statusAction('pending', 'Mark pending', 'warning'),
             self::statusAction('in_review', 'Start review', 'info'),
             self::statusAction('approved', 'Approve enquiry', 'success'),
             self::statusAction('rejected', 'Reject enquiry', 'danger'),
-        ])->label('Actions')->button()->color('gray'), RecordActionsPosition::BeforeCells)
+        ])->label('Actions')->button()->color('gray'), RecordActionsPosition::AfterCells)->modifyQueryUsing(fn (Builder $query) => $query->withExists('quotations'))
             ->emptyStateHeading('No event enquiries yet');
+    }
+
+    public function quotation(string $reference): \Illuminate\Http\Response
+    {
+        abort_unless(self::canViewAny(), 403);
+        $booking = self::getEloquentQuery()->where('public_id', $reference)->where('quote_rupees', '>', 0)->firstOrFail();
+        $brand = \App\Modules\Brand\Brand::findOrFail($booking->brand_id);
+
+        return response()->view('filament.services.quotation-print', compact('booking', 'brand'))->header('Cache-Control', 'private, no-store');
     }
 
     private static function statusAction(string $status, string $label, string $color): Action

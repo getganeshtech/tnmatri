@@ -6,12 +6,18 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="@yield('description', 'Thoughtful Tamil matrimony with privacy, safety and meaningful matches.')">
     <title>@yield('title', 'Tamizhan Matrimony')</title>
+    @yield('metadata')
     <link rel="preload" href="{{ asset('inter-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="{{ asset('css/site.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/laravel-overrides.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/site.css') }}?v=tamil-headings-1">
+    <link rel="stylesheet" href="{{ asset('css/laravel-overrides.css') }}?v=mobile-hero-title-1">
+    <script src="{{ asset('js/site-language.js') }}?v=3" defer></script>
 </head>
 @php
     $brandName = config('matrimony.brand') === 'indianmatrimony' ? 'Indian Matrimony' : 'Tamizhan Matrimony';
+    $headerTime = now('Asia/Kolkata');
+    $supportPhone = config('matrimony.support_phone');
+    $supportChatUrl = config('matrimony.support_chat_url');
+    $supportPath = session('matrimony.member_token') ? '/support' : route('support.guest', absolute: false);
 @endphp
 <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -23,12 +29,14 @@
                 <a href="/events">Wedding &amp; events</a>
             </nav>
             <div class="quick-tools">
-                <span class="header-clock">A thoughtful way to meet</span>
+                <time class="header-clock" datetime="{{ $headerTime->toIso8601String() }}" translate="no">{{ $headerTime->format('j M Y, H:i') }} IST</time>
                 @if(session('matrimony.member_token'))
-                    <a href="/dashboard">My account</a>
+                    <a class="header-home" href="/" aria-label="Home" title="Home">
+                        <x-heroicon-s-home aria-hidden="true" />
+                    </a>
                     <form method="post" action="{{ route('web.action', ['action' => 'logout']) }}">
                         @csrf
-                        <button class="button button-small" type="submit">Sign out</button>
+                        <button class="button button-small header-sign-out" type="submit">Sign out</button>
                     </form>
                 @else
                     <a href="/login">Sign in</a>
@@ -38,8 +46,8 @@
     </div>
     <header class="site-header">
         <div class="shell header-row">
-            <a class="wordmark" href="/" aria-label="{{ $brandName }} home">
-                <img class="wordmark-logo" src="{{ asset('tamizhan-matrimony-logo.png') }}" alt="{{ $brandName }}">
+            <a class="wordmark header-brand" href="/" aria-label="{{ $brandName }} home">
+                <img class="wordmark-logo" src="{{ asset('tamizhan-wordmark.webp') }}" width="660" height="220" alt="{{ $brandName }}">
             </a>
             <nav class="desktop-header-nav" aria-label="Main navigation">
                 <a href="/discover">Discover</a>
@@ -47,26 +55,32 @@
                 <a href="/events">Wedding &amp; events</a>
                 <a href="/safety">Safety</a>
             </nav>
-            @if(session('matrimony.member_token'))
-                <a class="header-cta button button-small" href="/dashboard">Dashboard</a>
-            @else
-                <a class="header-cta button button-small" href="/register">Join free</a>
-            @endif
-            <details class="mobile-menu">
-                <summary aria-label="Open menu"><span class="mobile-menu-icon" aria-hidden="true"></span></summary>
-                <nav class="mobile-menu-links" aria-label="Mobile navigation">
-                    <a href="/">Home</a>
-                    <a href="/discover">Discover</a>
-                    <a href="/plans">Membership</a>
-                    <a href="/events">Wedding &amp; events</a>
-                    <a href="/safety">Safety</a>
-                    @if(session('matrimony.member_token'))
-                        <a class="button button-small" href="/dashboard">Dashboard</a>
-                    @else
-                        <a class="button button-small" href="/register">Join free</a>
-                    @endif
-                </nav>
-            </details>
+            <div class="header-actions">
+                <select class="site-language" id="site-language" aria-label="Website language" data-translations="{{ asset('js/site-ta.json') }}?v=8" translate="no">
+                    <option value="en" lang="en">English</option>
+                    <option value="ta" lang="ta">தமிழ்</option>
+                </select>
+                @if(session('matrimony.member_token'))
+                    <a class="header-cta header-dashboard button button-small" href="/dashboard">Dashboard</a>
+                @else
+                    <a class="header-cta button button-small" href="/register">Join free</a>
+                @endif
+                <details class="mobile-menu">
+                    <summary aria-label="Open menu"><span class="mobile-menu-icon" aria-hidden="true"></span></summary>
+                    <nav class="mobile-menu-links" aria-label="Mobile navigation">
+                        <a href="/">Home</a>
+                        <a href="/discover">Discover</a>
+                        <a href="/plans">Membership</a>
+                        <a href="/events">Wedding &amp; events</a>
+                        <a href="/safety">Safety</a>
+                        @if(session('matrimony.member_token'))
+                            <a class="button button-small" href="/dashboard">Dashboard</a>
+                        @else
+                            <a class="button button-small" href="/register">Join free</a>
+                        @endif
+                    </nav>
+                </details>
+            </div>
         </div>
     </header>
     @if(session('error') || session('success'))
@@ -94,7 +108,7 @@
         <div class="shell footer-row">
             <div class="footer-brand">
                 <a class="footer-wordmark" href="/">
-                    <span class="wordmark"><img class="wordmark-logo" src="{{ asset('tamizhan-matrimony-logo.png') }}" alt="{{ $brandName }}"></span>
+                    <span class="wordmark"><img class="wordmark-logo" src="{{ asset('tamizhan-wordmark.webp') }}" width="660" height="220" alt="{{ $brandName }}" loading="lazy" decoding="async"></span>
                 </a>
                 <p>Meet with care. Connect with confidence.</p>
                 <p class="footer-site">A respectful space for meaningful relationships.</p>
@@ -110,8 +124,13 @@
                 <strong>Help &amp; safety</strong>
                 <a href="/safety">Safety centre</a>
                 <a href="/faq">Frequently asked questions</a>
-                <a href="/support">Member support</a>
                 <a href="/events">Wedding &amp; events</a>
+            </nav>
+            <nav aria-label="Support">
+                <strong>Support</strong>
+                <a href="{{ $supportPhone ? 'tel:'.$supportPhone : $supportPath.'?channel=phone#support-ticket' }}">Phone support</a>
+                <a href="{{ $supportChatUrl ?: $supportPath.'#support-conversations' }}">Chat support</a>
+                <a href="{{ $supportPath }}#support-ticket">Email support (ticket support)</a>
             </nav>
             <nav aria-label="Policies">
                 <strong>Policies</strong>
@@ -124,7 +143,7 @@
         <div class="footer-credits">
             <div class="shell footer-credits-row">
                 <p>&copy; {{ date('Y') }} {{ $brandName }}. All rights reserved.</p>
-                <p>Profiles are moderated. You control what you share.</p>
+                <p>Designed &amp; Developed by <a href="https://arunachalatech.in">Arunachala Web Technologies</a></p>
             </div>
         </div>
     </footer>
@@ -132,6 +151,32 @@
         <script>window.setTimeout(function () { var message = document.querySelector('.flash-message'); if (message) message.classList.add('is-hidden'); }, 5200);</script>
     @endif
     <script>
+        const headerClock = document.querySelector('.header-clock');
+        const indiaDateTime = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric',
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        });
+        function updateHeaderClock() {
+            const currentTime = new Date();
+            headerClock.dateTime = currentTime.toISOString();
+            headerClock.textContent = indiaDateTime.format(currentTime) + ' IST';
+        }
+        updateHeaderClock();
+        window.setInterval(updateHeaderClock, 15000);
+
+        const otherCity = document.querySelector('[data-other-city]');
+        if (otherCity) {
+            const city = otherCity.closest('form').elements.city;
+            const input = otherCity.querySelector('input');
+            function updateOtherCity() {
+                const custom = city.value === '__other';
+                otherCity.hidden = !custom;
+                input.disabled = !custom;
+                input.required = custom;
+            }
+            city.addEventListener('change', updateOtherCity);
+            updateOtherCity();
+        }
         document.querySelectorAll('[data-copy-address]').forEach(function (checkbox) {
             checkbox.addEventListener('change', function () {
                 var source = document.querySelector(checkbox.dataset.sourceAddress);

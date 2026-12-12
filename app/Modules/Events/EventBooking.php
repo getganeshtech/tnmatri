@@ -27,6 +27,14 @@ class EventBooking extends Model
         'rejected' => 'Rejected', 'quoted' => 'Quoted', 'booked' => 'Booked', 'completed' => 'Completed', 'cancelled' => 'Cancelled',
     ];
 
+    public const ENQUIRY_STATUSES = ['new', 'pending', 'in_review', 'approved', 'rejected'];
+    public const BOOKING_STATUSES = ['booked', 'completed'];
+
+    public function quotations(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(EventQuotation::class)->orderBy('id');
+    }
+
     protected $fillable = [
         'brand_id', 'client_id', 'kind', 'event_date', 'city', 'venue', 'venue_status', 'guest_count', 'budget_rupees', 'services',
         'contact_name', 'contact_phone', 'alternate_phone', 'contact_address', 'contact_email', 'request_notes',
